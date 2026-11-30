@@ -29,6 +29,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <nav className="flex items-center gap-5 text-[11px] font-semibold uppercase tracking-[0.14em]">
             <a href="/admin" className="text-[var(--ink-2)] hover:text-[var(--ink)]">Tournaments</a>
             <a href="/admin/picks" className="text-[var(--ink-2)] hover:text-[var(--ink)]">Picks status</a>
+            <a href="/admin/companies" className="text-[var(--ink-2)] hover:text-[var(--ink)]">Companies</a>
             <a href="/admin/users" className="text-[var(--ink-2)] hover:text-[var(--ink)]">Users</a>
             <a href="/dashboard" className="text-[var(--blue)] hover:text-[var(--brick)]">Back to app →</a>
           </nav>

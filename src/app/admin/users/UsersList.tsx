@@ -8,6 +8,8 @@ interface User {
   display_name: string
   email: string
   is_admin: boolean
+  company: string | null
+  companyAdmin: boolean
   tipCount: number
   isMe: boolean
 }
@@ -66,11 +68,14 @@ function UserRow({ user }: { user: User }) {
             <span className="text-sm font-medium">{user.display_name}</span>
             {user.is_admin && (
               <span className="rounded-full bg-[var(--paper-3)] px-2 py-0.5 text-xs font-medium text-[var(--ink-2)]">
-                Admin
+                Platform admin
               </span>
             )}
           </div>
-          <p className="text-xs text-[var(--ink-3)]">{user.email || '(no email)'}</p>
+          <p className="text-xs text-[var(--ink-3)]">
+            {user.email || '(no email)'} · {user.company ?? <span className="text-[var(--down)]">no company</span>}
+            {user.company && user.companyAdmin ? ' (company admin)' : ''}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <button

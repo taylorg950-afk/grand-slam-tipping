@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation'
 import { computeScores } from '@/lib/scoring'
 import RankChart, { RankSeriesData } from '@/components/charts/RankChart'
 import LockCountdown from '@/components/LockCountdown'
-import { prizes, money, PLACE_LABELS, BUY_IN } from '@/lib/prize'
+import { prizes, money, PLACE_LABELS } from '@/lib/prize'
+import { fetchMe, CUP_MIN_TIPPERS } from '@/lib/org'
+import { AppHeader } from '@/components/company/AppHeader'
 import { winOdds, formatChance } from '@/lib/win-odds'
 import { buildRecap } from '@/lib/recap'
 import WinnerCelebration from '@/components/WinnerCelebration'
@@ -48,6 +50,14 @@ interface RoundBreakdown {
   resulted: number
   total: number
   state: 'done' | 'live' | 'pending'
+}
+
+interface CupRow {
+  org_id: string
+  company: string
+  tippers: number
+  avg_points: number | string
+  is_mine: boolean
 }
 
 const ROUND_LONG: Record<string, string> = {
@@ -244,11 +254,17 @@ export default async function DashboardPage({
   // The database sits a long way from where this runs, so every round trip is
   // worth 300ms or more. Anything that does not depend on an earlier answer is
   // fetched alongside it rather than after it.
-  const [{ data: profile }, { data: tournament }, { data: userRows }] = await Promise.all([
-    supabase.from('users').select('display_name, is_admin').eq('id', user.id).single(),
+  const [me, { data: tournament }, { data: userRows }] = await Promise.all([
+    fetchMe(supabase, user.id),
     supabase.from('tournaments').select('id, name, slug, start_date').eq('is_active', true).maybeSingle(),
     supabase.from('users').select('id, display_name, avatar_url').order('display_name'),
   ])
+
+  // No company yet (signed up before companies, left one, or was removed):
+  // the room would be empty, so send them to pick one.
+  if (!me?.org) redirect('/onboarding')
+  const org = me.org
+  const profile = { display_name: me.display_name, is_admin: me.is_admin }
 
   const yourName = profile?.display_name?.split(/[.\s@]/)[0] ?? 'mate'
 
@@ -270,7 +286,7 @@ export default async function DashboardPage({
     })
     return (
       <main className="flex min-h-screen flex-col bg-[var(--paper)]">
-        <Masthead tournamentName={null} isAdmin={profile?.is_admin ?? false} />
+        <AppHeader compName={org.comp_name} tournamentName={null} isPlatformAdmin={profile.is_admin} />
         <section className="mx-auto w-full max-w-3xl px-5 py-20 text-center md:px-8">
           <div className="tp-eyebrow mb-3">{offHeadline.kicker}</div>
           <h1 className="font-serif text-[40px] font-bold uppercase leading-[1.02] tracking-[0.01em] md:text-[56px]">
@@ -586,7 +602,15 @@ export default async function DashboardPage({
         // while still putting anyone on zero where they can see themselves.
         .sort((a, b) => b.filed - a.filed || a.name.localeCompare(b.name))
   const fileableCount = fileableMatchIds.size
-  const pot = prizes(users.length)
+  const pot = prizes(users.length, org.entry_fee, org.prize_split)
+  // Where this company sits in the Company Cup — aggregates only, see 0006.
+  const { data: cupRows } = await supabase.rpc('company_cup', { p_tournament: tournament.id })
+  const cup = ((cupRows ?? []) as CupRow[])
+    .filter(r => r.tippers > 0)
+    .sort((a, b) => Number(b.avg_points) - Number(a.avg_points) || b.tippers - a.tippers)
+  const rankedCup = cup.filter(r => r.tippers >= CUP_MIN_TIPPERS)
+  const myCupIndex = rankedCup.findIndex(r => r.is_mine)
+  const myCup = cup.find(r => r.is_mine) ?? null
   // Chance of finishing first, simulated from where everyone stands and what
   // they have already committed to. See src/lib/win-odds.ts for the model.
   const oddsById = new Map(
@@ -610,7 +634,7 @@ export default async function DashboardPage({
 
   return (
     <main className="flex min-h-screen flex-col bg-[var(--paper)]">
-      <Masthead tournamentName={tournament.name} isAdmin={profile?.is_admin ?? false} />
+      <AppHeader compName={org.comp_name} tournamentName={tournament.name} isPlatformAdmin={profile.is_admin} />
 
       {(tournamentComplete || (celebratePreview && recap)) && recap && leader && (
         <WinnerCelebration
@@ -787,7 +811,8 @@ export default async function DashboardPage({
         </section>
       )}
 
-      {/* Prize pool */}
+      {/* Prize pool — only when the company plays for money */}
+      {pot.fee > 0 && (
       <section className="tp-wrap px-5 pt-4 md:px-8">
         <div className="tp-card flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5 md:px-6">
           <div>
@@ -797,7 +822,7 @@ export default async function DashboardPage({
                 {money(pot.pool)}
               </span>
               <span className="text-[13px] text-[var(--ink-3)]">
-                {pot.players} in at {money(BUY_IN)}
+                {pot.players} in at {money(pot.fee)}
               </span>
             </div>
           </div>
@@ -821,6 +846,30 @@ export default async function DashboardPage({
           </div>
         </div>
       </section>
+      )}
+
+      {/* Company Cup teaser */}
+      {myCup && (
+        <section className="tp-wrap px-5 pt-4 md:px-8">
+          <Link href="/cup" className="tp-card group flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5 transition-colors hover:border-[var(--blue)] md:px-6">
+            <div className="min-w-0">
+              <div className="tp-eyebrow tp-eyebrow--brick">The Company Cup</div>
+              <div className="mt-1.5 font-serif text-[24px] font-bold uppercase leading-[1.05] md:text-[28px]">
+                {myCupIndex >= 0
+                  ? myCupIndex === 0
+                    ? <>{org.name} lead <span className="text-[var(--blue)]">all {rankedCup.length} companies</span></>
+                    : <>{org.name} sit <span className="text-[var(--blue)]">{ordinalOf(myCupIndex + 1)} of {rankedCup.length}</span></>
+                  : <>{org.name} need {CUP_MIN_TIPPERS - myCup.tippers} more {CUP_MIN_TIPPERS - myCup.tippers === 1 ? 'tipper' : 'tippers'} to be ranked</>}
+              </div>
+              <div className="mt-1 text-[13px] text-[var(--ink-3)]">
+                {Number(myCup.avg_points).toFixed(1)} avg points across {myCup.tippers} {myCup.tippers === 1 ? 'tipper' : 'tippers'}
+                {myCupIndex > 0 && rankedCup[0] ? ` · ${(Number(rankedCup[0].avg_points) - Number(myCup.avg_points)).toFixed(1)} behind ${rankedCup[0].company}` : ''}
+              </div>
+            </div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--blue)] group-hover:text-[var(--brick)]">See the ladder →</span>
+          </Link>
+        </section>
+      )}
 
       {/* Leaderboard + Your rounds */}
       <section className="tp-wrap uso-two-col px-5 pt-5 md:px-8">
@@ -1013,26 +1062,6 @@ interface StatCardData {
   sub: string
   caption: string
   color: string
-}
-
-function Masthead({ tournamentName, isAdmin }: { tournamentName: string | null; isAdmin: boolean }) {
-  return (
-    <header className="flex items-center justify-between gap-4 border-b border-[var(--rule)] bg-[var(--paper-2)] px-5 py-4 md:px-8">
-      <div className="flex items-center gap-3">
-        <span aria-hidden className="size-[11px] rounded-full bg-[var(--spark)]" style={{ boxShadow: '0 0 0 3px rgba(217,236,60,0.25)' }} />
-        <span className="font-serif text-[20px] font-bold uppercase leading-none tracking-[0.06em] md:text-[22px]">The Tipping Post</span>
-        {tournamentName && (
-          <span className="hidden rounded-full bg-[var(--brick-surface)] px-2.5 py-1 font-serif text-[12px] font-semibold uppercase leading-none tracking-[0.14em] text-[var(--brick)] sm:inline">
-            {tournamentName}
-          </span>
-        )}
-      </div>
-      <div className="flex items-center gap-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-3)]">
-        {isAdmin && <Link href="/admin" className="text-[var(--brick)]">Admin</Link>}
-        <Link href="/profile" className="text-[var(--ink-2)] hover:text-[var(--ink)]">Profile</Link>
-      </div>
-    </header>
-  )
 }
 
 function StatCard({ label, value, sub, caption, color }: StatCardData) {

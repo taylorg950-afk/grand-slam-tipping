@@ -1,7 +1,7 @@
 # Grand Slam Tipping — Handover
 
 ## What this is
-A private tennis tipping competition app for ~10 colleagues. Replaces an Excel sheet. Users pick match winners before each match locks, score points per correct tip (doubles each round), and compete on a leaderboard. Admin (Taylor) manages tournaments, fixtures, and results manually.
+A grand slam tipping platform for workplaces. Each **company** runs its own comp (own name, join link, entry fee, prize split, admins), and the **Company Cup** ranks companies against each other. Started as a private comp for ~10 colleagues replacing an Excel sheet. Users pick match winners before each match locks, score points per correct tip (doubles each round), and compete on a leaderboard. Admin (Taylor) manages tournaments, fixtures, and results manually.
 
 ## Live URL
 https://grand-slam-tipping.vercel.app
@@ -11,6 +11,56 @@ https://grand-slam-tipping.vercel.app
 - **Supabase** (Postgres + RLS + Auth + Storage)
 - **Vercel** (auto-deploys on push to `main`)
 - **Resend** (email provider — not fully set up yet, currently using Supabase's built-in 2/hour limit)
+
+
+## Companies (multi-company, added Nov 2026 — migration 0006)
+
+**Model.** Tournaments, rounds, matches and tips are shared by everyone: the platform admin (`users.is_admin`) loads each draw and enters results once, and every company tips the same matches. A company owns its room:
+
+```
+organisations   — id, name, comp_name, slug, join_code (6 chars), entry_fee ($, per slam), prize_split int[] (sums to 100), joining_open, created_by
+users           — + org_id (one company per person), org_role ('member' | 'admin')
+entry_payments  — org_id, user_id, tournament_id, marked_by, paid_at   (company admins tick off who's paid)
+```
+
+**Who sees what (all enforced by RLS):**
+- `users`: yourself + people in your company. Leaderboards, the room-progress panel and the rules page scope themselves automatically.
+- `tips`: your own always; other people's only once the match has locked **and** they're in your company.
+- `organisations`: only your own (the join code is effectively a password).
+- Members can only update `display_name`, `avatar_url`, `catchphrase` on their own row (column grants). This also closes an old hole where anyone could set `is_admin` on themselves.
+- Company membership/role changes only happen through security-definer functions: `join_organisation`, `create_organisation`, `leave_organisation`, `set_member_role`, `remove_member`, `regenerate_join_code`. Each refuses to leave a company with members but no admin.
+
+**Company Cup.** `company_cup(tournament_id)` and `company_cup_rounds(tournament_id)` return aggregates only (avg points per tipper, tippers, accuracy, top tipper's first name). Ranked on average points among members who've filed at least one tip; companies with fewer than `CUP_MIN_TIPPERS` (3, in `src/lib/org.ts`) show as "waiting on numbers". Practice tournaments (slug contains `practice`) are hidden from the Cup.
+
+**Sign-up flows (no email needed while "Confirm email" is off):**
+- `/` — public landing page (signed-in users go to `/dashboard`).
+- `/signup` — tabs: *I have a code* / *Start a comp*. `?mode=start` and `?code=ABC123` preselect.
+- `/join/ABC123` — a company's join link: sign-up form with the comp fixed, or one-tap join for signed-in people with no company.
+- The sign-up form passes `join_code` or `create_company` + `comp_name` in user metadata; the `handle_new_user` trigger links the company, so it works with or without email confirmation.
+- `/onboarding` — anyone signed in without a company lands here (dashboard redirects).
+
+**Company pages:**
+- `/company` — invite link + code (copy / copy message / email), member list with picks-filed counts. Admins also get: settings (names, entry fee, prize split 1–5 places), joining on/off, new code, make admin/member, remove, paid ticks for the active slam. Everyone can leave.
+- `/cup` — the ladder, a race chart (running average by round), past champions, slam switcher (`?t=slug`).
+- `/admin/companies` — platform admin: every company, members, admins, join link, delete.
+- `/admin/users` now lists everyone across companies with their company.
+
+**Money** lives on the company now (`organisations.entry_fee`, `prize_split`); `src/lib/prize.ts` just has defaults. Entry fee 0 hides the prize pool.
+
+## Email (auth emails)
+
+Sign-up doesn't send email: "Confirm email" is **off** in Supabase (accounts confirm instantly), and join links replace invite emails. Email is only used for **password resets**.
+
+Without custom SMTP, Supabase's built-in mailer only delivers to members of the Supabase org's team and is capped at a couple an hour. So for anyone else, password resets silently fail. Until SMTP is set up, the platform admin can set a password from `/admin/users`.
+
+**To lift the cap (Resend, free: 3,000/month, 100/day — plenty for 50 people):**
+1. Have a domain you control (e.g. `tippingpost.com.au`); Resend won't send from gmail etc.
+2. Resend → Domains → Add domain → add the DNS records it shows (SPF/DKIM) at your registrar → wait for "Verified".
+3. Resend → API Keys → create a key with "Sending access".
+4. Supabase → Authentication → Emails → SMTP Settings → enable custom SMTP: host `smtp.resend.com`, port `465`, user `resend`, password = the API key, sender `noreply@<your domain>`, sender name `The Tipping Post`.
+5. Supabase → Authentication → Rate Limits → raise "emails sent per hour" from 30 to ~100.
+6. Supabase → Authentication → URL Configuration → Site URL = production URL; add `https://*-taylorg950-afks-projects.vercel.app/**` (or your preview pattern) to Redirect URLs if you want resets to work on previews.
+7. Test: `/login` → "Forgot password" with a non-team email.
 
 ## Design system
 Clay/newspaper aesthetic ("The Tipping Post"). Key colours:

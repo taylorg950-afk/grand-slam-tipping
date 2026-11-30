@@ -3,7 +3,8 @@ import { currentUserId } from '@/lib/current-user'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { TabBar } from '@/components/TabBar'
-import { prizes, money, PLACE_LABELS, BUY_IN } from '@/lib/prize'
+import { prizes, money, PLACE_LABELS, splitLabel } from '@/lib/prize'
+import { fetchMe } from '@/lib/org'
 
 const ROUND_LONG: Record<string, string> = {
   R128: 'Round of 128', R64: 'Round of 64', R32: 'Round of 32',
@@ -38,10 +39,12 @@ export default async function RulesPage() {
   // 0 points means the round is shown in the draw but not tipped — leave it
   // out of the scoring table.
   const tippedRounds = (rounds ?? []).filter(r => r.points_per_correct_tip > 0)
-  const { count: playerCount } = await supabase
-    .from('users')
-    .select('id', { count: 'exact', head: true })
-  const pot = prizes(playerCount ?? 0)
+  const [{ count: playerCount }, me] = await Promise.all([
+    supabase.from('users').select('id', { count: 'exact', head: true }),
+    fetchMe(supabase, userId),
+  ])
+  const org = me?.org ?? null
+  const pot = prizes(playerCount ?? 0, org?.entry_fee ?? 0, org?.prize_split)
 
   const pointsRows: [string, number][] = tippedRounds.length
     ? tippedRounds.map(r => [r.name, r.points_per_correct_tip])
@@ -138,12 +141,19 @@ export default async function RulesPage() {
           </Rule>
 
           <Rule heading="The money" eyebrow="Rule VI">
+            {pot.fee === 0 ? (
+              <p>
+                {org ? `${org.comp_name} is` : 'This comp is'} played for love, glory and the right to be insufferable
+                in the kitchen. No entry fee, no prize pool.
+              </p>
+            ) : (
             <p>
-              {money(BUY_IN)} a head. {pot.players} in so far, so the pool stands at{' '}
-              <b className="font-semibold text-[var(--ink)]">{money(pot.pool)}</b>. It splits
-              50/30/20 across the top three:
+              {money(pot.fee)} a head. {pot.players} in so far, so the pool stands at{' '}
+              <b className="font-semibold text-[var(--ink)]">{money(pot.pool)}</b>. It splits{' '}
+              {splitLabel(pot.split)}:
             </p>
-            <div className="mt-3">
+            )}
+            {pot.fee > 0 && <div className="mt-3">
               {pot.payouts.map((amount, i) => (
                 <div
                   key={PLACE_LABELS[i]}
@@ -159,14 +169,14 @@ export default async function RulesPage() {
                   </span>
                 </div>
               ))}
-            </div>
+            </div>}
           </Rule>
 
           <Rule heading="The umpire's chair" eyebrow="Rule VII">
             <p>
               Anything these rules don&apos;t cover — rain, replaced seeds, scheduling
               quirks, acts of tennis gods — is settled from the umpire&apos;s chair by
-              the admin. Decisions are final. Grumbling is free and encouraged.
+              the admins. Decisions are final. Grumbling is free and encouraged.
             </p>
           </Rule>
         </div>

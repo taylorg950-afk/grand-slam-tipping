@@ -45,8 +45,15 @@ export async function proxy(request: NextRequest) {
     pathname === '/apple-icon' ||
     pathname === '/opengraph-image' ||
     pathname === '/manifest.webmanifest'
+  // The landing page and join links are the front door for new companies and
+  // their staff, so they have to open for people who don't have an account yet.
   const isPublicPath =
-    pathname === '/login' || pathname === '/signup' || pathname.startsWith('/auth/') || isPublicAsset
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname.startsWith('/join/') ||
+    pathname.startsWith('/auth/') ||
+    isPublicAsset
   if (!user && !isPublicPath) {
     return NextResponse.redirect(new URL('/login', request.url))
   }

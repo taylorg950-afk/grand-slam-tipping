@@ -35,7 +35,9 @@ export async function deleteUser(
     return { error: "You can't delete your own account here." }
   }
 
-  const { data: target } = await supabase
+  // Service role: the target may be in another company, which RLS would hide.
+  const admin = createAdminClient()
+  const { data: target } = await admin
     .from('users')
     .select('is_admin, display_name')
     .eq('id', userId)
@@ -44,7 +46,7 @@ export async function deleteUser(
 
   // Never leave the comp without an admin — there's no UI to grant the flag back.
   if (target.is_admin) {
-    const { count } = await supabase
+    const { count } = await admin
       .from('users')
       .select('id', { count: 'exact', head: true })
       .eq('is_admin', true)
@@ -54,7 +56,6 @@ export async function deleteUser(
   }
 
   // Deleting the auth user cascades to their profile, tips and tiebreakers.
-  const admin = createAdminClient()
   const { error } = await admin.auth.admin.deleteUser(userId)
   if (error) return { error: error.message }
 

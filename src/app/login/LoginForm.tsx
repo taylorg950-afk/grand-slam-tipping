@@ -12,6 +12,9 @@ export default function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const initialError = searchParams.get('error') === 'auth_failed' ? 'Sign-in link expired or invalid.' : ''
+  // Same-origin paths only, so a crafted link can't bounce someone off-site.
+  const rawNext = searchParams.get('next') ?? '/dashboard'
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard'
 
   const [mode, setMode] = useState<Mode>('password')
   const [email, setEmail] = useState('')
@@ -31,7 +34,7 @@ export default function LoginForm() {
       setLoading(false)
       return
     }
-    router.push('/dashboard')
+    router.push(next)
     router.refresh()
   }
 
