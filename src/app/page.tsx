@@ -24,8 +24,9 @@ export default async function Home() {
           <span className="font-serif text-[20px] font-bold uppercase leading-none tracking-[0.06em] md:text-[22px]">The Tipping Post</span>
         </Link>
         <nav className="flex items-center gap-4 md:gap-6">
-          <Link href="/login" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)] hover:text-[var(--ink)]">Sign in</Link>
-          <Link href="/signup?mode=start" className="tp-cta hidden sm:inline-block">Start a comp</Link>
+          <Link href="/login" className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)] hover:text-[var(--ink)]">Sign in</Link>
+          {/* Wrapped: .tp-cta sets display outside Tailwind's layers, so `hidden` on it wouldn't stick. */}
+          <span className="hidden sm:block"><Link href="/signup?mode=start" className="tp-cta">Start a comp</Link></span>
         </nav>
       </header>
 
@@ -58,7 +59,7 @@ export default async function Home() {
               puts every office on one ladder, so you finally find out who knows their tennis.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/signup?mode=start" className="tp-cta min-h-[48px] px-6 py-4 text-[11px]" style={{ background: 'var(--spark)', color: 'var(--spark-ink)' }}>
+              <Link href="/signup?mode=start" className="tp-cta min-h-[48px] px-6 text-[11px]" style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--spark)', color: 'var(--spark-ink)' }}>
                 Start a comp for your office →
               </Link>
               <Link href="/signup" className="inline-flex min-h-[48px] items-center rounded-[12px] px-6 text-[11px] font-semibold uppercase tracking-[0.2em] text-white" style={{ border: '1px solid rgba(255,255,255,0.35)' }}>
@@ -135,8 +136,8 @@ export default async function Home() {
           Get your office in before the first ball.
         </h2>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/signup?mode=start" className="tp-cta min-h-[48px] px-6 py-4 text-[11px]">Start a comp →</Link>
-          <Link href="/signup" className="tp-cta-outline min-h-[48px] px-6 py-4 text-[11px]">Join with a code</Link>
+          <Link href="/signup?mode=start" className="tp-cta min-h-[48px] px-6 text-[11px]" style={{ display: 'inline-flex', alignItems: 'center' }}>Start a comp →</Link>
+          <Link href="/signup" className="tp-cta-outline min-h-[48px] px-6 text-[11px]" style={{ display: 'inline-flex', alignItems: 'center' }}>Join with a code</Link>
         </div>
       </section>
 

@@ -62,7 +62,7 @@ export function InviteBox({
           {copied === 'message' ? 'Copied ✓' : 'Copy invite message'}
         </button>
         <a
-          className="tp-cta-outline inline-flex min-h-[44px] items-center"
+          className="tp-cta-outline min-h-[44px]" style={{ display: 'inline-flex', alignItems: 'center' }}
           href={`mailto:?subject=${encodeURIComponent(`Join ${compName}`)}&body=${encodeURIComponent(message)}`}
         >
           Email it
