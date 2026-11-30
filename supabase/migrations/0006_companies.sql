@@ -548,18 +548,21 @@ create policy "Company admins can unmark payments"
 
 -- ------------------------------------------------------------
 -- 9. Function grants
+-- Supabase grants execute to anon and authenticated directly, so revoking
+-- from public alone isn't enough. Only org_preview is open to signed-out
+-- visitors (the join page needs it).
 -- ------------------------------------------------------------
 revoke execute on function public.org_preview(text)            from public;
-revoke execute on function public.join_organisation(text)      from public;
-revoke execute on function public.create_organisation(text, text) from public;
-revoke execute on function public.leave_organisation()         from public;
-revoke execute on function public.set_member_role(uuid, text)  from public;
-revoke execute on function public.remove_member(uuid)          from public;
-revoke execute on function public.regenerate_join_code()       from public;
-revoke execute on function public.company_cup(uuid)            from public;
-revoke execute on function public.company_cup_rounds(uuid)     from public;
-revoke execute on function public.gen_join_code()              from public;
-revoke execute on function public.gen_org_slug(text)           from public;
+revoke execute on function public.join_organisation(text)      from public, anon;
+revoke execute on function public.create_organisation(text, text) from public, anon;
+revoke execute on function public.leave_organisation()         from public, anon;
+revoke execute on function public.set_member_role(uuid, text)  from public, anon;
+revoke execute on function public.remove_member(uuid)          from public, anon;
+revoke execute on function public.regenerate_join_code()       from public, anon;
+revoke execute on function public.company_cup(uuid)            from public, anon;
+revoke execute on function public.company_cup_rounds(uuid)     from public, anon;
+revoke execute on function public.gen_join_code()              from public, anon;
+revoke execute on function public.gen_org_slug(text)           from public, anon;
 
 grant execute on function public.org_preview(text)             to anon, authenticated;
 grant execute on function public.join_organisation(text)       to authenticated;
