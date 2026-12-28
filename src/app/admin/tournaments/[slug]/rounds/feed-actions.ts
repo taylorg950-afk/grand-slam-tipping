@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAdmin } from '@/lib/require-admin'
 import { feedConfigured, findTournaments, type FeedTournament } from '@/lib/results/api-tennis'
-import { syncFeed, type FeedReport } from '@/lib/results/feed-sync'
+import { compareFeed, syncFeed, type FeedComparison, type FeedReport } from '@/lib/results/feed-sync'
 
 const NO_KEY = 'The results feed has no key yet. Add API_TENNIS_KEY in Vercel, then redeploy.'
 
@@ -45,4 +45,12 @@ export async function checkFeedNow(tournamentId: string, slug: string): Promise<
   revalidatePath(`/tournaments/${slug}`, 'layout')
   revalidatePath(`/admin/tournaments/${slug}`, 'layout')
   return report
+}
+
+/** Tests the feed against results already entered. Changes nothing. */
+export async function testFeed(tournamentId: string): Promise<FeedComparison | { error: string }> {
+  const authError = await requireAdmin()
+  if (authError) return { error: authError.error }
+  if (!feedConfigured()) return { error: NO_KEY }
+  return compareFeed(createAdminClient(), tournamentId)
 }

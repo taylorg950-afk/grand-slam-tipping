@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { advanceBracket } from '@/lib/bracket'
-import { fetchFeed, sameName, scoreline, type FeedMatch } from './api-tennis'
+import { fetchFeed, findTournaments, sameName, scoreline, type FeedMatch } from './api-tennis'
 
 export interface FeedReport {
   at: string
@@ -190,4 +190,75 @@ async function apply(admin: SupabaseClient, round: string, f: FeedMatch, ours: O
     const { error } = await admin.from('matches').update(update).eq('id', m.id).is('winner', null)
     if (error) report.attention.push(`${label}. ${error.message}`)
   }
+}
+
+export interface FeedComparison {
+  error?: string
+  feed?: string
+  /** Matches we have a result for, and how many of those the feed also has. */
+  ours: number
+  found: number
+  sameWinner: number
+  sameScore: number
+  /** Every way the feed labels a match, and how often. */
+  labels: { label: string; count: number; example: string }[]
+  differences: string[]
+}
+
+/** Lines the feed up against results already recorded. Reads only: nothing is saved. */
+export async function compareFeed(admin: SupabaseClient, tournamentId: string): Promise<FeedComparison> {
+  const out: FeedComparison = { ours: 0, found: 0, sameWinner: 0, sameScore: 0, labels: [], differences: [] }
+  try {
+    const { data: t } = await admin.from('tournaments').select('name, feed_key, feed_name, start_date, end_date').eq('id', tournamentId).single()
+    if (!t) throw new Error('Tournament not found.')
+    let key = t.feed_key as string | null
+    out.feed = t.feed_name ?? undefined
+    if (!key) {
+      const plain = (n: string) => n.replace(/\b\d{4}\b/g, '').trim().toLowerCase()
+      const found = await findTournaments(t.name)
+      const pick = found.find(f => plain(f.name) === plain(t.name)) ?? (found.length === 1 ? found[0] : undefined)
+      if (!pick) throw new Error(found.length ? `Several tournaments fit: ${found.map(f => f.name).join(', ')}. Choose one above first.` : 'The feed has no tournament by that name.')
+      key = pick.key; out.feed = pick.name
+    }
+    const from = new Date(`${t.start_date}T00:00:00Z`); from.setUTCDate(from.getUTCDate() - 1)
+    const to = new Date(`${t.end_date}T00:00:00Z`); to.setUTCDate(to.getUTCDate() + 2)
+    const feed = await fetchFeed(key, day(from), day(to))
+
+    const { data, error } = await admin.from('matches')
+      .select('id, round_id, bracket_position, player1_name, player2_name, scheduled_start, winner, live_score, score, rounds!inner(name, sort_order, tournament_id)')
+      .eq('rounds.tournament_id', tournamentId).eq('draw', 'mens').not('winner', 'is', null)
+    if (error) throw new Error(error.message)
+    const ours = (data ?? []) as unknown as (OurMatch & { score: string | null; rounds: { name: string; sort_order: number } })[]
+    ours.sort((a, b) => a.rounds.sort_order - b.rounds.sort_order || (a.bracket_position ?? 0) - (b.bracket_position ?? 0))
+    out.ours = ours.length
+
+    const labels = new Map<string, { count: number; example: string }>()
+    const byMatch = new Map<string, { f: FeedMatch; flipped: boolean }>()
+    for (const f of feed) {
+      const label = `${f.status || 'blank'}, read as ${f.outcome === 'none' ? (f.live ? 'on court' : 'not over') : f.outcome}`
+      const seen = labels.get(label)
+      if (seen) seen.count++
+      else labels.set(label, { count: 1, example: `${f.first} v ${f.second} ${scoreline(f, 'first')}`.trim() })
+      const hit = pair(f, ours)
+      if (hit) byMatch.set(hit.m.id, { f, flipped: hit.flipped })
+    }
+    out.labels = [...labels].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.count - a.count)
+
+    for (const m of ours) {
+      const label = `${m.rounds.name}: ${strip(m.player1_name)} v ${strip(m.player2_name)}`
+      const hit = byMatch.get(m.id)
+      if (!hit) { out.differences.push(`${label}. Not found in the feed.`); continue }
+      out.found++
+      const { f, flipped } = hit
+      const winner = f.winner && ((f.winner === 'first') !== flipped ? 'player1' : 'player2')
+      if (winner === m.winner) out.sameWinner++
+      else out.differences.push(`${label}. Winner differs: the feed says ${winner ? strip(m[`${winner}_name`]) : 'nobody'} (${f.status || 'blank'}).`)
+      const theirs = f.outcome === 'walkover' ? 'w/o' : f.winner ? scoreline(f, f.winner) : ''
+      if (theirs === (m.score ?? '').replace(/\s*ret\.?$/i, '').trim()) out.sameScore++
+      else if (winner === m.winner) out.differences.push(`${label}. Score differs: ours ${m.score || 'blank'}, feed ${theirs || 'blank'} (${f.status || 'blank'}).`)
+    }
+  } catch (e) {
+    out.error = e instanceof Error ? e.message : 'The comparison failed.'
+  }
+  return out
 }

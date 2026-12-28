@@ -3,8 +3,8 @@
 import { useState, useTransition } from 'react'
 import { AEST_TZ } from '@/lib/time'
 import type { FeedTournament } from '@/lib/results/api-tennis'
-import type { FeedReport } from '@/lib/results/feed-sync'
-import { checkFeedNow, saveFeed, searchFeed } from './feed-actions'
+import type { FeedComparison, FeedReport } from '@/lib/results/feed-sync'
+import { checkFeedNow, saveFeed, searchFeed, testFeed } from './feed-actions'
 
 export interface FeedState {
   feed_key: string | null; feed_name: string | null; feed_on: boolean; feed_auto_email: boolean
@@ -17,6 +17,8 @@ export default function FeedPanel({ tournamentId, slug, name, state }: { tournam
   const [search, setSearch] = useState(name.replace(/\b\d{4}\b/, '').trim())
   const [found, setFound] = useState<FeedTournament[] | null>(null)
   const [report, setReport] = useState<FeedReport | null>(state.feed_report)
+
+  const [test, setTest] = useState<FeedComparison | null>(null)
 
   const save = (change: Parameters<typeof saveFeed>[2]) => {
     setError('')
@@ -61,6 +63,24 @@ export default function FeedPanel({ tournamentId, slug, name, state }: { tournam
             onClick={() => { setError(''); start(async () => { const r = await checkFeedNow(tournamentId, slug); if ('at' in r) setReport(r); else setError(r.error) }) }}
           >{pending ? 'Checking…' : 'Check now'}</button>
         </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button" disabled={pending} className="tp-cta-outline disabled:opacity-50"
+          onClick={() => { setError(''); setTest(null); start(async () => { const r = await testFeed(tournamentId); if ('ours' in r && !r.error) setTest(r); else setError(r.error ?? 'The comparison failed.') }) }}
+        >{pending ? 'Working…' : 'Test against past results'}</button>
+        <span className="text-xs text-[var(--ink-3)]">Only compares. Changes nothing.</span>
+      </div>
+      {test && (
+        <div role="status" className="space-y-2 border-t border-[var(--rule)] pt-3 text-xs text-[var(--ink-2)]">
+          <div><b>{test.feed}</b>: {test.found} of {test.ours} matches found, {test.sameWinner} winners agree, {test.sameScore} scores agree.</div>
+          <div><b>How the feed labels matches</b>
+            <ul className="m-0 pl-4">{test.labels.map(l => <li key={l.label}>{l.label}: {l.count} (e.g. {l.example})</li>)}</ul>
+          </div>
+          {test.differences.length > 0 && (
+            <div><b>Differences ({test.differences.length})</b><ul className="m-0 pl-4">{test.differences.map(x => <li key={x}>{x}</li>)}</ul></div>
+          )}
+        </div>
       )}
       {error && <p role="alert" className="m-0 text-[var(--down)]">{error}</p>}
       {report && (
