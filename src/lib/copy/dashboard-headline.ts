@@ -92,7 +92,7 @@ export function dashboardHeadline(s: HeadlineState): Headline {
         ? `on ${sharedPts}.`
         : others.length === 1
           ? `with ${others[0]} on ${sharedPts}. Awkward.`
-          : `with ${others[0]} and ${others.length - 1} others on ${sharedPts}. Cosy.`
+          : `with ${others[0]} and ${others.length - 1} ${others.length === 2 ? 'other' : 'others'} on ${sharedPts}. Cosy.`
     return {
       kicker: 'Tied at the top',
       line1: `${s.yourName} tied at the top`,

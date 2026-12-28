@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { currentUserId } from '@/lib/current-user'
 import { notFound, redirect } from 'next/navigation'
 import { fetchPlayers } from '@/lib/players'
+import { LiveRefresh } from '@/components/LiveRefresh'
+import { anythingLive } from '@/lib/live'
 import PicksView, { type PicksMatch, type PicksRound, type RoomCount } from './PicksView'
 
 export default async function MyPicksPage({
@@ -85,6 +87,8 @@ export default async function MyPicksPage({
   const players = await fetchPlayers(supabase, matches.flatMap(m => [m.player1_name, m.player2_name]))
 
   return (
+    <>
+      <LiveRefresh active={anythingLive(matches)} />
     <PicksView
       players={players}
       tournament={{ name: tournament.name, slug: tournament.slug }}
@@ -93,5 +97,6 @@ export default async function MyPicksPage({
       tipMap={tipMap}
       roomCounts={roomCounts}
     />
+    </>
   )
 }

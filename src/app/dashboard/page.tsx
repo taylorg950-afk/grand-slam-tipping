@@ -15,6 +15,10 @@ import { buildRecap } from '@/lib/recap'
 import WinnerCelebration from '@/components/WinnerCelebration'
 import { buildFacts } from '@/lib/copy/dashboard-facts'
 import { TabBar } from '@/components/TabBar'
+import { LiveRefresh } from '@/components/LiveRefresh'
+import { OnCourtNow, type CourtMatch } from '@/components/OnCourtNow'
+import { anythingLive } from '@/lib/live'
+import { fetchPlayers } from '@/lib/players'
 import Link from 'next/link'
 import { dashboardHeadline, HeadlineState } from '@/lib/copy/dashboard-headline'
 import { dashboardBody, BodyState } from '@/lib/copy/dashboard-body'
@@ -37,6 +41,7 @@ interface Match {
   player1_name: string
   player2_name: string
   score: string | null
+  live_score: string | null
   draw: string
 }
 
@@ -311,7 +316,7 @@ export default async function DashboardPage({
   const [{ data: roundData }, tips, { data: calls }] = await Promise.all([
     supabase
       .from('rounds')
-      .select('id, name, points_per_correct_tip, sort_order, matches(id, round_id, winner, no_points, scheduled_start, player1_name, player2_name, score, draw)')
+      .select('id, name, points_per_correct_tip, sort_order, matches(id, round_id, winner, no_points, scheduled_start, player1_name, player2_name, score, live_score, draw)')
       .eq('tournament_id', tournament.id)
       .order('sort_order'),
     fetchTipsForTournament(supabase, tournament.id),
@@ -641,6 +646,17 @@ export default async function DashboardPage({
     : null
   const roomOutstanding = roomProgress ? roomProgress.filter(r => r.filed < fileableCount).length : null
 
+  const roundName = new Map(rounds.map(r => [r.id, r.name]))
+  const myPick = new Map(tips.filter(t => t.user_id === user.id).map(t => [t.match_id, t.predicted_winner]))
+  const onCourt: CourtMatch[] = matches
+    .filter(m => m.live_score && !m.winner)
+    .sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start) || a.id.localeCompare(b.id))
+    .map(m => ({
+      id: m.id, round: roundName.get(m.round_id) ?? '', player1_name: m.player1_name, player2_name: m.player2_name,
+      live_score: m.live_score!, pick: (myPick.get(m.id) as 'player1' | 'player2' | undefined) ?? null,
+    }))
+  const courtPlayers = await fetchPlayers(supabase, onCourt.flatMap(m => [m.player1_name, m.player2_name]))
+
 
   return (
     <main className="flex min-h-screen flex-col bg-[var(--paper)]">
@@ -708,6 +724,9 @@ export default async function DashboardPage({
           </span>
         </div>
       </section>
+
+      <LiveRefresh active={anythingLive(matches, now)} />
+      <OnCourtNow matches={onCourt} players={courtPlayers} slug={tournament.slug} />
 
       {/* Stat cards */}
       <section className="tp-wrap px-5 pt-6 md:px-8">

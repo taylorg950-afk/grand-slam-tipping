@@ -27,7 +27,7 @@ export default function FeedPanel({ tournamentId, slug, name, state }: { tournam
   return (
     <div className="space-y-3 rounded-lg border border-[var(--rule)] bg-white p-4 text-sm">
       <div className="font-medium">Live results</div>
-      <p className="m-0 text-xs text-[var(--ink-3)]">Checks every 10 minutes for scores, results, start times and qualifiers&apos; names. Results you enter yourself are never overwritten.</p>
+      <p className="m-0 text-xs text-[var(--ink-3)]">Checks every 2 minutes while matches are on, and every 10 otherwise, for scores, results, start times and qualifiers&apos; names. Results you enter yourself are never overwritten.</p>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Tournament to find in the feed" className="min-w-0 flex-1 rounded-md border border-[var(--rule)] px-3 py-1.5" />
@@ -50,7 +50,7 @@ export default function FeedPanel({ tournamentId, slug, name, state }: { tournam
           <div>Following <b>{state.feed_name}</b></div>
           <label className="flex min-h-[32px] items-center gap-2">
             <input type="checkbox" checked={state.feed_on} disabled={pending} onChange={e => save({ feed_on: e.target.checked })} className="size-4 accent-[var(--brick)]" />
-            Check automatically every 10 minutes
+            Check automatically
           </label>
           <label className="flex min-h-[32px] items-center gap-2">
             <input type="checkbox" checked={state.feed_auto_email} disabled={pending} onChange={e => save({ feed_auto_email: e.target.checked })} className="size-4 accent-[var(--brick)]" />

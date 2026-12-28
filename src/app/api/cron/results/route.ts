@@ -7,7 +7,7 @@ import { runFeeds } from '@/lib/results/feed-run'
 
 export const maxDuration = 60
 
-/** Called by the database every ten minutes (migration 0014). */
+/** Called by the database on a schedule (migration 0014). */
 export async function POST(request: NextRequest) {
   const admin = createAdminClient()
   const { data } = await admin.from('app_config').select('value').eq('key', 'cron_secret').maybeSingle()

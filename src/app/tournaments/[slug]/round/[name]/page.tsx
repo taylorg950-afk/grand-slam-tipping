@@ -4,6 +4,8 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import MatchCard from './MatchCard'
 import { fetchPlayers, playerKey } from '@/lib/players'
+import { LiveRefresh } from '@/components/LiveRefresh'
+import { anythingLive } from '@/lib/live'
 import { TabBar } from '@/components/TabBar'
 
 function roundLongName(n: string) {
@@ -101,6 +103,7 @@ export default async function RoundPage({
 
   return (
     <main className="relative flex min-h-screen flex-col bg-[var(--paper)] text-[var(--ink)]">
+      <LiveRefresh active={anythingLive(matches ?? [])} />
       {/* Sticky header */}
       <header className="sticky top-0 z-20 border-b border-[var(--rule)] bg-[var(--paper-2)] px-5 pb-3 pt-3.5 md:px-8">
         <div className="mb-1.5 flex items-center gap-2">
