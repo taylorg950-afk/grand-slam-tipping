@@ -1,6 +1,6 @@
 'use client'
 
-import { useTransition, useState } from 'react'
+import { useState } from 'react'
 import { submitTip } from './actions'
 
 type Tip = { predicted_winner: 'player1' | 'player2' } | null
@@ -28,24 +28,41 @@ export default function MatchCard({
   roundName: string
   pointsIfCorrect: number
 }) {
-  const [pending, startTransition] = useTransition()
+  // The card owns its pick once tapped, rather than waiting for the page to
+  // re-render with it: that refresh can stall, which left a saved pick looking
+  // unsaved and the card stuck on its spinner.
+  const [override, setOverride] = useState<'player1' | 'player2' | null>(null)
   const [pendingPick, setPendingPick] = useState<'player1' | 'player2' | null>(null)
+  const [error, setError] = useState('')
+  const pending = pendingPick !== null
+  const current = override ?? tip?.predicted_winner ?? null
   const locked = match.winner !== null || new Date(match.scheduled_start) <= new Date()
 
-  function pick(p: 'player1' | 'player2') {
-    if (locked || pending || tip?.predicted_winner === p) return
+  async function pick(p: 'player1' | 'player2') {
+    if (locked || pending || current === p) return
+    const previous = override
+    setError('')
     setPendingPick(p)
-    startTransition(async () => {
-      await submitTip(slug, roundName, match.id, p)
+    setOverride(p)
+    try {
+      const result = await submitTip(slug, roundName, match.id, p)
+      if (result?.error) {
+        setOverride(previous)
+        setError(result.error)
+      }
+    } catch {
+      setOverride(previous)
+      setError('That pick didn’t save. Check your connection and try again.')
+    } finally {
       setPendingPick(null)
-    })
+    }
   }
 
   return (
     <div className="relative mb-1.5 overflow-hidden rounded-[14px] border" style={{ background: 'var(--paper-2)', borderColor: '#D6DEF0' }}>
       {(['player1', 'player2'] as const).map((key, i) => {
         const name = i === 0 ? match.player1_name : match.player2_name
-        const picked = tip?.predicted_winner === key
+        const picked = current === key
         const won = locked && match.winner === key
         const lost = locked && match.winner !== null && match.winner !== key
         const tint = i === 0 ? '#1B4DD8' : '#6C5CE7'
@@ -123,6 +140,9 @@ export default function MatchCard({
           </button>
         )
       })}
+      {error && (
+        <p role="alert" className="m-0 border-t border-[var(--rule)] px-4 py-2 text-[13px] text-[var(--down)]">{error}</p>
+      )}
     </div>
   )
 }

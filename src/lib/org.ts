@@ -32,7 +32,7 @@ const ORG_COLUMNS = 'id, name, comp_name, slug, join_code, entry_fee, prize_spli
 export async function fetchMe(supabase: SupabaseClient, userId: string): Promise<Me | null> {
   const { data } = await supabase
     .from('users')
-    .select(`id, display_name, is_admin, org_role, organisations(${ORG_COLUMNS})`)
+    .select(`id, display_name, is_admin, org_role, organisations!users_org_id_fkey(${ORG_COLUMNS})`)
     .eq('id', userId)
     .maybeSingle()
   if (!data) return null

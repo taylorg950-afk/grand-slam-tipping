@@ -17,7 +17,7 @@ export async function submitTip(
   // Server-side lock check
   const { data: match } = await supabase
     .from('matches')
-    .select('scheduled_start, player1_name, player2_name, round_id')
+    .select('scheduled_start, player1_name, player2_name, round_id, winner')
     .eq('id', matchId)
     .single()
 
@@ -34,6 +34,8 @@ export async function submitTip(
   if (round && round.points_per_correct_tip <= 0) {
     return { error: "This round isn't tipped." }
   }
+  // A result closes the match even if its start time was never updated.
+  if (match.winner) return { error: 'This match has already been decided.' }
   if (new Date(match.scheduled_start) <= new Date()) return { error: 'This match has already locked.' }
 
   // No tipping an empty slot — future-round matches hold 'TBD' until the bracket advances

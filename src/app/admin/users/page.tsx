@@ -10,7 +10,7 @@ export default async function AdminUsersPage() {
   // `users` would otherwise show only their own.
   const { data: profiles } = await admin
     .from('users')
-    .select('id, display_name, is_admin, created_at, org_role, organisations(name)')
+    .select('id, display_name, is_admin, created_at, org_role, organisations!users_org_id_fkey(name)')
     .order('display_name')
 
   const { data: authData } = await admin.auth.admin.listUsers({ perPage: 200 })
