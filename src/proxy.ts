@@ -55,6 +55,7 @@ export async function proxy(request: NextRequest) {
     pathname === '/photo-credits' ||
     pathname === '/unsubscribe' ||
     pathname === '/api/unsubscribe' ||
+    pathname === '/api/cron/results' ||
     pathname.startsWith('/auth/') ||
     isPublicAsset
   if (!user && !isPublicPath) {

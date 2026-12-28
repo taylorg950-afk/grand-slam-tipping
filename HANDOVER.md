@@ -47,7 +47,7 @@ entry_payments  — org_id, user_id, tournament_id, marked_by, paid_at   (compan
 
 **Money** lives on the company now (`organisations.entry_fee`, `prize_split`); `src/lib/prize.ts` just has defaults. Entry fee 0 hides the prize pool.
 
-## Added December 2026 (migrations 0008–0012)
+## Added December 2026 (migrations 0008–0014)
 
 - **Late picks (0008):** a pick is refused once a result is in, even if the start time is still ahead.
 - **Teams (0009):** optional groups inside a company, chosen at sign-up or on `/company`. Teams with nobody left are deleted. Team table on the standings page uses average points per person who has tipped.
@@ -57,7 +57,10 @@ entry_payments  — org_id, user_id, tournament_id, marked_by, paid_at   (compan
 - **Lock times:** set per round or per match on each round's Results page. The draw importer only guesses, from the tournament's start date.
 - **"Tips are open" emails (0012):** a button appears beside a round once every player in it is known and nothing has started. Needs `RESEND_API_KEY` and `EMAIL_FROM`. Each person gets one email per round at most, and can turn them off.
 
-Apply 0005 and 0008–0012 **before** merging: the new pages read the new tables.
+- **Live results feed (0013, 0014):** API-Tennis, set up per tournament on `/admin/tournaments/[slug]/rounds` → "Live results". Needs `API_TENNIS_KEY`. The database's scheduler (pg_cron) calls `/api/cron/results` every 10 minutes while a tournament is following the feed. It fills scores, results, lock times, qualifiers' names and late replacements, and moves winners on. It never overwrites a recorded result, and flags endings it doesn't recognise instead of scoring them. Their docs don't show retirement/walkover labels, so check those against real matches.
+- **Automatic emails:** a tick box in the same panel. Goes once per person when a round opens, and waits for 6am if that would be overnight (unless that leaves under two hours).
+
+Apply 0005 and 0008–0013 **before** merging: the new pages read the new columns. Apply 0014 **after** the site is live, because it starts calling it.
 
 ## Email (auth emails)
 
@@ -166,6 +169,7 @@ NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY
 ANTHROPIC_API_KEY
+API_TENNIS_KEY   # live results
 RESEND_API_KEY   # "tips are open" emails
 EMAIL_FROM       # e.g. The Tipping Post <tips@yourdomain.com>, on a domain verified in Resend
 ```

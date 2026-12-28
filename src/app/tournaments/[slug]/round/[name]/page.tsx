@@ -52,7 +52,7 @@ export default async function RoundPage({
 
   const { data: matches } = await supabase
     .from('matches')
-    .select('id, player1_name, player2_name, scheduled_start, winner, score, no_points')
+    .select('id, player1_name, player2_name, scheduled_start, winner, score, no_points, live_score')
     .eq('round_id', round.id)
     .order('bracket_position')
     .order('scheduled_start')

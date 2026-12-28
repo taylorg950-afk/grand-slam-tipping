@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/require-admin'
 import { fetchDrawWikitext, parseDraw } from '@/lib/results/wikipedia'
-import { advanceBracket } from '../rounds/[name]/results/actions'
+import { advanceBracket } from '@/lib/bracket'
 
 export interface SyncReport {
   error?: string

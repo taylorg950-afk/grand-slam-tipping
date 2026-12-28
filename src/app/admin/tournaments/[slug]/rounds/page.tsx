@@ -5,6 +5,7 @@ import RoundPointsForm from './RoundPointsForm'
 import EmailRoundButton from './EmailRoundButton'
 import { emailConfigured } from '@/lib/email'
 import { describeRounds } from '@/lib/round-emails'
+import FeedPanel, { type FeedState } from './FeedPanel'
 import SyncPlayersForm from './SyncPlayersForm'
 import SyncResultsForm from '../sync-results/SyncResultsForm'
 
@@ -32,7 +33,7 @@ export default async function TournamentRoundsPage({
 
   const { data: tournament } = await supabase
     .from('tournaments')
-    .select('id, name, slug')
+    .select('id, name, slug, feed_key, feed_name, feed_on, feed_auto_email, feed_synced_at, feed_report')
     .eq('slug', slug)
     .single()
 
@@ -54,6 +55,7 @@ export default async function TournamentRoundsPage({
         <p className="text-sm text-[var(--ink-3)]">Rounds</p>
       </div>
 
+      <FeedPanel key={`${tournament.feed_synced_at}`} tournamentId={tournament.id} slug={slug} name={tournament.name} state={tournament as FeedState} />
       <SyncResultsForm slug={slug} defaultUrl={wikiGuess(tournament.name)} />
       <SyncPlayersForm slug={slug} defaultUrl={wikiGuess(tournament.name)} />
 

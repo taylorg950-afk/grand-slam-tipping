@@ -35,7 +35,7 @@ export default async function MyPicksPage({
   const { data: matchData } = roundIds.length
     ? await supabase
         .from('matches')
-        .select('id, round_id, player1_name, player2_name, scheduled_start, winner, score, no_points, draw')
+        .select('id, round_id, player1_name, player2_name, scheduled_start, winner, score, no_points, draw, live_score')
         .in('round_id', roundIds)
         .order('scheduled_start', { ascending: true })
     : { data: [] as PicksMatch[] }

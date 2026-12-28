@@ -27,6 +27,7 @@ export interface PicksMatch {
   score: string | null
   no_points: boolean
   draw: string
+  live_score: string | null
 }
 
 interface Tournament {
@@ -444,6 +445,7 @@ function MatchCard({ players, match, state, tip, pointsPerCorrect, onPick, pendi
         <PlayerButton face={players[playerKey(match.player1_name)]} side="player1" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
         <PlayerButton face={players[playerKey(match.player2_name)]} side="player2" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
       </div>
+      {match.live_score && !resulted && <div className="mt-3 text-[14px] font-semibold tabular-nums text-[var(--ink)]">{match.live_score}</div>}
       {line && <div className="mt-3 text-[12px]" style={{ color: lineColor }}>{line}</div>}
       {room && <RoomSplit match={match} room={room} tip={tip} />}
     </div>

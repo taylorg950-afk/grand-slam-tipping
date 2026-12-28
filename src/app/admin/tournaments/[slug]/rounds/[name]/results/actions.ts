@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/require-admin'
+import { advanceBracket } from '@/lib/bracket'
 
 export async function setResult(
   matchId: string,
@@ -16,7 +17,7 @@ export async function setResult(
 
   const { error } = await supabase
     .from('matches')
-    .update({ winner })
+    .update({ winner, live_score: null })
     .eq('id', matchId)
 
   if (error) return { error: error.message }
@@ -61,70 +62,4 @@ function revalidateResultPages(slug: string, roundName: string) {
   revalidatePath(`/tournaments/${slug}/picks`)
   revalidatePath(`/tournaments/${slug}/leaderboard`)
   revalidatePath('/dashboard')
-}
-
-/**
- * Moves a winner into their slot in the next round. Returns a short
- * description of what was filled, or null if there was nothing to do — the
- * results sync reports these back to the admin.
- */
-export async function advanceBracket(
-  supabase: Awaited<ReturnType<typeof import('@/lib/supabase/server').createClient>>,
-  matchId: string,
-  winner: 'player1' | 'player2' | null
-): Promise<string | null> {
-  // Fetch the match and its round
-  const { data: match } = await supabase
-    .from('matches')
-    .select('player1_name, player2_name, bracket_position, round_id, draw')
-    .eq('id', matchId)
-    .single()
-
-  if (!match || match.bracket_position === null) return null
-
-  const { data: round } = await supabase
-    .from('rounds')
-    .select('sort_order, tournament_id')
-    .eq('id', match.round_id)
-    .single()
-
-  if (!round) return null
-
-  // Find the next round by sort_order
-  const { data: nextRound } = await supabase
-    .from('rounds')
-    .select('id')
-    .eq('tournament_id', round.tournament_id)
-    .eq('sort_order', round.sort_order + 1)
-    .single()
-
-  if (!nextRound) return null
-
-  // Calculate which match in the next round this feeds into
-  const nextPosition = Math.floor(match.bracket_position / 2)
-  const slot = match.bracket_position % 2 === 0 ? 'player1_name' : 'player2_name'
-
-  const { data: nextMatch } = await supabase
-    .from('matches')
-    .select('id')
-    .eq('round_id', nextRound.id)
-    .eq('bracket_position', nextPosition)
-    .eq('draw', match.draw)
-    .single()
-
-  if (!nextMatch) return null
-
-  const winnerName = winner === null
-    ? 'TBD'
-    : winner === 'player1'
-    ? match.player1_name
-    : match.player2_name
-
-  const { error } = await supabase
-    .from('matches')
-    .update({ [slot]: winnerName })
-    .eq('id', nextMatch.id)
-  if (error) return null
-
-  return `${winnerName} into match ${nextPosition + 1} of the next round`
 }

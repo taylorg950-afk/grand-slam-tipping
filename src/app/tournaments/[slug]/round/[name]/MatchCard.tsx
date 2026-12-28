@@ -15,6 +15,7 @@ interface Match {
   winner: 'player1' | 'player2' | null
   score: string | null
   no_points: boolean
+  live_score: string | null
 }
 
 export default function MatchCard({
@@ -141,6 +142,12 @@ export default function MatchCard({
           </button>
         )
       })}
+      {match.live_score && !match.winner && (
+        <p className="m-0 flex items-center gap-2 border-t border-[var(--rule)] px-4 py-2 text-[13px] tabular-nums text-[var(--ink-2)]">
+          <span className="rounded-full bg-[var(--spark)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--spark-ink)]">Live</span>
+          {match.live_score}
+        </p>
+      )}
       {error && (
         <p role="alert" className="m-0 border-t border-[var(--rule)] px-4 py-2 text-[13px] text-[var(--down)]">{error}</p>
       )}
