@@ -26,9 +26,10 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   const code = rawCode.toUpperCase()
   const supabase = await createClient()
 
-  const [{ data: previewRows }, { data: { user } }] = await Promise.all([
+  const [{ data: previewRows }, { data: { user } }, { data: teamRows }] = await Promise.all([
     supabase.rpc('org_preview', { p_code: code }),
     supabase.auth.getUser(),
+    supabase.rpc('org_teams', { p_code: code }),
   ])
   const org = (previewRows as Preview[] | null)?.[0] ?? null
 
@@ -50,7 +51,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   }
 
   if (!user) {
-    return <SignupForm lockedOrg={{ code, ...org }} />
+    return <SignupForm lockedOrg={{ code, ...org, teams: ((teamRows ?? []) as { name: string }[]).map(t => t.name) }} />
   }
 
   const me = await fetchMe(supabase, user.id)
@@ -73,8 +74,8 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
         <div className="tp-eyebrow">One comp at a time</div>
         <h1 className="font-serif mt-1 text-[34px] font-bold uppercase leading-[1]">You&apos;re already in {me.org.comp_name}</h1>
         <p className="mt-3 text-[14px] leading-[1.55] text-[var(--ink-2)]">
-          Each account belongs to one company comp. To switch to {lockedName}, leave your current comp from the Company page first,
-          then come back to this link.
+          Each person plays for one company, so you can&apos;t switch to {lockedName}. If you joined the wrong one by
+          mistake and haven&apos;t filed any picks yet, ask an admin of your current comp to remove you, then use this link again.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/company" className="tp-cta-outline">Company page</Link>

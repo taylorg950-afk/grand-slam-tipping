@@ -36,3 +36,13 @@ export async function updateProfile(
   revalidatePath('/dashboard')
   return { ok: true }
 }
+
+export async function setReminders(on: boolean): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not authenticated.' }
+  const { error } = await supabase.from('users').update({ email_reminders: on }).eq('id', user.id)
+  if (error) return { error: error.message }
+  revalidatePath('/profile')
+  return {}
+}

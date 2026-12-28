@@ -20,11 +20,11 @@ export function TabBar({ tournamentSlug }: Props) {
   ]
 
   return (
-    <nav className="sticky bottom-0 z-20 flex items-center justify-between gap-2 border-t border-[var(--rule)] bg-[var(--paper-2)] px-4 pt-3.5 md:px-8"
+    <nav className="sticky bottom-0 z-20 flex items-center justify-between gap-1 border-t border-[var(--rule)] bg-[var(--paper-2)] px-3 pt-3.5 md:px-8"
          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
       {tabs.map((t) => {
         if (!t.href) return (
-          <span key={t.label} className="border-b-2 border-transparent pb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--ink-3)]">
+          <span key={t.label} className="border-b-2 border-transparent pb-1.5 text-[10px] font-medium uppercase tracking-[0.05em] sm:text-[11px] sm:tracking-[0.16em] text-[var(--ink-3)]">
             {t.label}
           </span>
         )
@@ -33,7 +33,7 @@ export function TabBar({ tournamentSlug }: Props) {
           <Link
             key={t.href}
             href={t.href}
-            className={`border-b-2 pb-1.5 text-[11px] uppercase tracking-[0.16em] transition-colors hover:text-[var(--ink)]
+            className={`border-b-2 pb-1.5 text-[10px] uppercase tracking-[0.05em] sm:text-[11px] sm:tracking-[0.16em] transition-colors hover:text-[var(--ink)]
                        ${active
                          ? 'border-[var(--brick)] font-bold text-[var(--ink)]'
                          : 'border-transparent font-medium text-[var(--ink-2)]'}`}

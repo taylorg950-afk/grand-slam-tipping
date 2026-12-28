@@ -8,7 +8,7 @@ import { fetchFiledCounts } from '@/lib/tips'
 import { prizes, money, PLACE_LABELS } from '@/lib/prize'
 import { AppHeader } from '@/components/company/AppHeader'
 import { TabBar } from '@/components/TabBar'
-import { InviteBox, SettingsForm, MemberControls, LeaveButton, type MemberView } from './CompanyClient'
+import { InviteBox, SettingsForm, MemberControls, TeamPicker, type MemberView } from './CompanyClient'
 
 export const metadata = { title: 'Company' }
 
@@ -17,6 +17,7 @@ interface MemberRow {
   display_name: string
   avatar_url: string | null
   org_role: 'member' | 'admin'
+  team_id: string | null
 }
 
 export default async function CompanyPage({
@@ -29,11 +30,12 @@ export default async function CompanyPage({
   const supabase = await createClient()
   const { welcome } = await searchParams
 
-  const [me, { data: tournament }, { data: memberRows }] = await Promise.all([
+  const [me, { data: tournament }, { data: memberRows }, { data: teamRows }] = await Promise.all([
     fetchMe(supabase, userId),
     supabase.from('tournaments').select('id, name, slug').eq('is_active', true).maybeSingle(),
     // RLS scopes users to your own company, so this is exactly the room.
-    supabase.from('users').select('id, display_name, avatar_url, org_role').order('display_name'),
+    supabase.from('users').select('id, display_name, avatar_url, org_role, team_id').order('display_name'),
+    supabase.from('teams').select('id, name').order('name'),
   ])
   if (!me?.org) redirect('/onboarding')
   const org = me.org
@@ -51,7 +53,7 @@ export default async function CompanyPage({
       .gt('rounds.points_per_correct_tip', 0)
     const ids = (matchRows ?? []).map(m => m.id as string)
     tippableMatches = ids.length
-    if (ids.length) filedCounts = await fetchFiledCounts(createAdminClient(), ids)
+    if (ids.length) filedCounts = await fetchFiledCounts(createAdminClient(), ids, org.id)
   }
 
   const { data: paymentRows } = tournament
@@ -59,6 +61,8 @@ export default async function CompanyPage({
     : { data: [] as { user_id: string }[] }
   const paidSet = new Set((paymentRows ?? []).map(p => p.user_id))
 
+  const teamName = new Map((teamRows ?? []).map(t => [t.id as string, t.name as string]))
+  const teams = [...teamName.values()]
   const views: MemberView[] = members.map(m => ({
     id: m.id,
     name: m.display_name,
@@ -66,6 +70,7 @@ export default async function CompanyPage({
     isMe: m.id === userId,
     filed: tournament ? filedCounts.get(m.id) ?? 0 : null,
     paid: paidSet.has(m.id),
+    team: m.team_id ? teamName.get(m.team_id) ?? null : null,
   }))
   // Admins first, then alphabetical.
   views.sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'admin' ? -1 : 1))
@@ -119,6 +124,13 @@ export default async function CompanyPage({
             <InviteBox url={url} code={org.join_code} compName={org.comp_name} isAdmin={isAdmin} joiningOpen={org.joining_open} />
           </Card>
 
+          <Card title="Your team" eyebrow={teams.length ? `${teams.length} ${teams.length === 1 ? 'team' : 'teams'} so far` : 'Optional'}>
+            <p className="mb-4 mt-0 text-[14px] leading-[1.55] text-[var(--ink-2)]">
+              Group up inside {org.name}. Teams get their own table on the standings page.
+            </p>
+            <TeamPicker key={views.find(v => v.isMe)?.team ?? ''} userId={userId} teams={teams} current={views.find(v => v.isMe)?.team ?? null} />
+          </Card>
+
           {isAdmin ? (
             <Card title="Comp settings" eyebrow="Admins only">
               <SettingsForm name={org.name} compName={org.comp_name} entryFee={org.entry_fee} split={org.prize_split} players={members.length} />
@@ -157,11 +169,13 @@ export default async function CompanyPage({
                       <span className="rounded-full bg-[var(--brick-surface)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--brick)]">Admin</span>
                     )}
                   </div>
-                  {v.filed !== null && tippableMatches > 0 && (
-                    <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">{v.filed} picks filed</div>
+                  {(v.team || (v.filed !== null && tippableMatches > 0)) && (
+                    <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">
+                      {[v.team, v.filed !== null && tippableMatches > 0 ? `${v.filed} picks filed` : null].filter(Boolean).join(' · ')}
+                    </div>
                   )}
                 </div>
-                <MemberControls member={v} isAdmin={isAdmin} tournamentId={tournament?.id ?? null} showPaid={showPaid} />
+                <MemberControls member={v} isAdmin={isAdmin} tournamentId={tournament?.id ?? null} showPaid={showPaid} teams={teams} />
               </li>
             ))}
           </ul>
@@ -172,7 +186,6 @@ export default async function CompanyPage({
             <Link href="/cup" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--blue)] hover:text-[var(--brick)]">
               How {org.name} stacks up in the Company Cup →
             </Link>
-            <LeaveButton compName={org.comp_name} />
           </div>
         </Card>
       </div>

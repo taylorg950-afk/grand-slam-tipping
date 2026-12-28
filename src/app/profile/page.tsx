@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import ProfileForm from './ProfileForm'
+import ReminderToggle from './ReminderToggle'
 import ChangePasswordForm from './ChangePasswordForm'
 import { signOut } from './actions'
 
@@ -12,7 +13,7 @@ export default async function ProfilePage() {
 
   const { data: profile } = await supabase
     .from('users')
-    .select('display_name, catchphrase, avatar_url')
+    .select('display_name, catchphrase, avatar_url, email_reminders')
     .eq('id', user.id)
     .single()
 
@@ -52,6 +53,8 @@ export default async function ProfilePage() {
             avatar_url: profile.avatar_url ?? null,
           }}
         />
+
+        <ReminderToggle on={profile.email_reminders} />
 
         <div className="mt-8">
           <ChangePasswordForm />

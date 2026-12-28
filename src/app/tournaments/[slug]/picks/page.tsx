@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { currentUserId } from '@/lib/current-user'
 import { notFound, redirect } from 'next/navigation'
+import { fetchPlayers } from '@/lib/players'
 import PicksView, { type PicksMatch, type PicksRound, type RoomCount } from './PicksView'
 
 export default async function MyPicksPage({
@@ -65,6 +66,8 @@ export default async function MyPicksPage({
         .from('tips')
         .select('match_id, predicted_winner')
         .in('match_id', lockedIds)
+        .order('match_id')
+        .order('user_id')
         .range(from, from + PAGE - 1)
       if (!data?.length) break
       rows.push(...data)
@@ -79,8 +82,11 @@ export default async function MyPicksPage({
     }
   }
 
+  const players = await fetchPlayers(supabase, matches.flatMap(m => [m.player1_name, m.player2_name]))
+
   return (
     <PicksView
+      players={players}
       tournament={{ name: tournament.name, slug: tournament.slug }}
       rounds={rounds}
       matches={matches}

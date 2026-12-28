@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { getTiebreakerLock, finalLabel } from '@/lib/tiebreaker-lock'
+import { getTiebreakerStatus } from '@/lib/tiebreaker-lock'
 
 export async function saveTiebreaker(
   _prevState: { error?: string; ok?: boolean } | null,
@@ -17,12 +17,11 @@ export async function saveTiebreaker(
   const mensRaw = formData.get('mens_final_total_games') as string
 
   // Enforce the lock server-side — the form disables itself client-side, and
-  // the database refuses late writes too (migration 0005); this just turns
+  // the database refuses early and late writes too (migration 0010); this just turns
   // that into a readable message.
-  const lock = await getTiebreakerLock(supabase, tournament_id)
-  if (lock.locked) {
-    return { error: `The tiebreaker is locked — the ${finalLabel(lock.lockDraw)} has started.` }
-  }
+  const { state } = await getTiebreakerStatus(supabase, tournament_id)
+  if (state === 'waiting') return { error: 'The tiebreaker opens once both finalists are known.' }
+  if (state === 'locked') return { error: 'The tiebreaker is locked — the final has started.' }
 
   const mens = mensRaw !== '' ? parseInt(mensRaw, 10) : null
 

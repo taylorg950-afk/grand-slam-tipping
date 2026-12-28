@@ -47,6 +47,18 @@ entry_payments  — org_id, user_id, tournament_id, marked_by, paid_at   (compan
 
 **Money** lives on the company now (`organisations.entry_fee`, `prize_split`); `src/lib/prize.ts` just has defaults. Entry fee 0 hides the prize pool.
 
+## Added December 2026 (migrations 0008–0012)
+
+- **Late picks (0008):** a pick is refused once a result is in, even if the start time is still ahead.
+- **Teams (0009):** optional groups inside a company, chosen at sign-up or on `/company`. Teams with nobody left are deleted. Team table on the standings page uses average points per person who has tipped.
+- **One company per person (0009):** nobody can leave a company themselves. An admin can remove someone; if that person has filed any pick they can only rejoin the same company (`users.locked_org_id`).
+- **Tiebreaker (0010):** opens when both men's finalists are known, locks at first serve. Level on points → closest to the total games in the final's **score** → otherwise the place is shared. It can't settle anything until the final's score is entered. Logic is in `src/lib/standings.ts`.
+- **Player photos and countries (0011):** `/admin/tournaments/[slug]/rounds` → "Get photos and countries". Read from Wikipedia; photos are free-licence Wikimedia Commons ones and must be credited, which `/photo-credits` does.
+- **Lock times:** set per round or per match on each round's Results page. The draw importer only guesses, from the tournament's start date.
+- **"Tips are open" emails (0012):** a button appears beside a round once every player in it is known and nothing has started. Needs `RESEND_API_KEY` and `EMAIL_FROM`. Each person gets one email per round at most, and can turn them off.
+
+Apply 0005 and 0008–0012 **before** merging: the new pages read the new tables.
+
 ## Email (auth emails)
 
 Sign-up doesn't send email: "Confirm email" is **off** in Supabase (accounts confirm instantly), and join links replace invite emails. Email is only used for **password resets**.
@@ -145,7 +157,6 @@ Supabase Storage bucket `avatars` (public). Images stored at `{user_id}/avatar`.
 1. **Email setup** — Resend SMTP configured but sender domain not verified. Currently falling back to Supabase built-in (2/hour). Need to buy a domain or verify one with Resend for bulk invites.
 2. **Button affordance** — Tap targets on the round/picks page could be larger and clearer on mobile. Player selection buttons are subtle.
 3. **History page** — `/history` route listed in PROJECT.md but not built yet.
-4. **Tiebreaker lock** — currently only locks on men's final start; should also lock on women's final start.
 5. **Scheduled_start dates** — need to be set to real match times when entering future rounds (QF/SF/F).
 6. **Roland Garros** — next tournament to set up after Italian Open wraps.
 
@@ -155,6 +166,8 @@ NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY
 ANTHROPIC_API_KEY
+RESEND_API_KEY   # "tips are open" emails
+EMAIL_FROM       # e.g. The Tipping Post <tips@yourdomain.com>, on a domain verified in Resend
 ```
 
 ## GitHub

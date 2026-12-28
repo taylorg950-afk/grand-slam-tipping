@@ -2,10 +2,11 @@
 
 import { useActionState, useState, useTransition } from 'react'
 import {
-  updateSettings, setJoiningOpen, regenerateCode, setRole, removeMember, setPaid, leaveCompany,
+  updateSettings, setJoiningOpen, regenerateCode, setRole, removeMember, setPaid, setTeam,
   type ActionResult,
 } from './actions'
 import { PLACE_LABELS } from '@/lib/prize'
+import { TeamField } from '@/components/company/TeamField'
 
 /* ─── Invite ─────────────────────────────────────────────────────────── */
 
@@ -193,11 +194,12 @@ export interface MemberView {
   isMe: boolean
   filed: number | null
   paid: boolean
+  team: string | null
 }
 
 export function MemberControls({
-  member, isAdmin, tournamentId, showPaid,
-}: { member: MemberView; isAdmin: boolean; tournamentId: string | null; showPaid: boolean }) {
+  member, isAdmin, tournamentId, showPaid, teams,
+}: { member: MemberView; isAdmin: boolean; tournamentId: string | null; showPaid: boolean; teams: string[] }) {
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
 
@@ -230,6 +232,17 @@ export function MemberControls({
       )}
       {isAdmin && !member.isMe && (
         <>
+          {teams.length > 0 && (
+            <select
+              aria-label={`Team for ${member.name}`} value={member.team ?? ''} disabled={pending}
+              onChange={e => run(() => setTeam(member.id, e.target.value))}
+              className="min-h-[40px] max-w-[140px] rounded-[10px] px-2 text-[13px] text-[var(--ink-2)]"
+              style={{ background: 'var(--paper-2)', border: '1px solid #D6DEF0' }}
+            >
+              <option value="">No team</option>
+              {teams.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
           <button
             type="button" disabled={pending}
             onClick={() => run(() => setRole(member.id, member.role === 'admin' ? 'member' : 'admin'))}
@@ -239,7 +252,7 @@ export function MemberControls({
           </button>
           <button
             type="button" disabled={pending}
-            onClick={() => run(() => removeMember(member.id), `Remove ${member.name} from the comp? Their picks are kept, and they can rejoin with the link.`)}
+            onClick={() => run(() => removeMember(member.id), `Remove ${member.name} from the comp? Their picks are kept. If they've filed any, they can only rejoin this comp.`)}
             className="min-h-[44px] text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--down)] hover:opacity-80 disabled:opacity-50"
           >
             Remove
@@ -251,28 +264,27 @@ export function MemberControls({
   )
 }
 
-/* ─── Leave ──────────────────────────────────────────────────────────── */
+/* ─── Team ───────────────────────────────────────────────────────────── */
 
-export function LeaveButton({ compName }: { compName: string }) {
+export function TeamPicker({ userId, teams, current }: { userId: string; teams: string[]; current: string | null }) {
+  const [team, setTeamName] = useState(current ?? '')
   const [pending, start] = useTransition()
-  const [error, setError] = useState('')
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   return (
-    <div>
-      <button
-        type="button" disabled={pending}
-        onClick={() => {
-          if (!window.confirm(`Leave ${compName}? Your picks are kept, but you'll drop off this leaderboard until you rejoin.`)) return
-          setError('')
-          start(async () => {
-            const res = await leaveCompany()
-            if (res?.error) setError(res.error)
-          })
-        }}
-        className="min-h-[44px] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--down)] hover:opacity-80 disabled:opacity-50"
-      >
-        {pending ? 'Leaving…' : 'Leave this comp'}
-      </button>
-      {error && <p role="alert" className="mt-1 text-[13px] text-[var(--down)]">{error}</p>}
+    <div className="space-y-3">
+      <TeamField teams={teams} value={team} onChange={v => { setTeamName(v); setNote(null) }} label="Team" />
+      <div className="flex items-center gap-4">
+        <button
+          type="button" disabled={pending || team.trim() === (current ?? '')} className="tp-cta-outline min-h-[44px] disabled:opacity-50"
+          onClick={() => start(async () => {
+            const res = await setTeam(userId, team)
+            setNote(res?.error ? { ok: false, text: res.error } : { ok: true, text: 'Saved.' })
+          })}
+        >
+          {pending ? 'Saving…' : 'Save team'}
+        </button>
+        {note && <span role={note.ok ? 'status' : 'alert'} className="text-[13px]" style={{ color: note.ok ? 'var(--olive)' : 'var(--down)' }}>{note.text}</span>}
+      </div>
     </div>
   )
 }

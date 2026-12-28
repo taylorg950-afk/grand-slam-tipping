@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { currentUserId } from '@/lib/current-user'
 import { notFound, redirect } from 'next/navigation'
+import { fetchPlayers } from '@/lib/players'
 import BracketView from './BracketView'
 
 export default async function BracketPage({
@@ -46,8 +47,11 @@ export default async function BracketPage({
         .in('match_id', matchIds)
     : { data: [] }
 
+  const players = await fetchPlayers(supabase, (matches ?? []).flatMap(m => [m.player1_name, m.player2_name]))
+
   return (
     <BracketView
+      players={players}
       tournament={{ name: tournament.name, slug: tournament.slug }}
       rounds={rounds ?? []}
       matches={matches ?? []}

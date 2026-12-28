@@ -1,7 +1,6 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { fetchMe, orgErrorMessage } from '@/lib/org'
 
@@ -97,10 +96,10 @@ export async function setPaid(userId: string, tournamentId: string, paid: boolea
   return done()
 }
 
-export async function leaveCompany(): Promise<ActionResult> {
+export async function setTeam(userId: string, name: string): Promise<ActionResult> {
   const supabase = await createClient()
-  const { error } = await supabase.rpc('leave_organisation')
+  const { error } = await supabase.rpc('set_team', { p_user: userId, p_name: name })
   if (error) return { error: orgErrorMessage(error.message) }
   revalidatePath('/', 'layout')
-  redirect('/onboarding')
+  return { ok: true }
 }

@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { TabBar } from '@/components/TabBar'
 import LockCountdown from '@/components/LockCountdown'
+import { PlayerFace, PlayerCountry } from '@/components/PlayerFace'
+import { playerKey, type PlayerInfo, type PlayerMap } from '@/lib/players'
 import { submitTip } from '../round/[name]/actions'
 import { AEST_TZ, AEST_LABEL, aestDayKey } from '@/lib/time'
 
@@ -38,6 +40,7 @@ export interface RoomCount {
 }
 
 interface Props {
+  players: PlayerMap
   tournament: Tournament
   rounds: PicksRound[]
   matches: PicksMatch[]
@@ -130,7 +133,7 @@ function cityFor(slug: string): string {
   return slug.split('-')[0]?.toUpperCase() ?? 'TIPPING POST'
 }
 
-export default function PicksView({ tournament, rounds, matches, tipMap: initialTipMap, roomCounts }: Props) {
+export default function PicksView({ tournament, rounds, matches, tipMap: initialTipMap, roomCounts, players }: Props) {
   const router = useRouter()
   const now = useMemo(() => new Date(), [])
   const [tipMap, setTipMap] = useState(initialTipMap)
@@ -365,6 +368,7 @@ export default function PicksView({ tournament, rounds, matches, tipMap: initial
                 <MatchCard
                   key={m.id}
                   match={m}
+                  players={players}
                   state={state}
                   tip={tip}
                   pointsPerCorrect={active.round.points_per_correct_tip}
@@ -396,6 +400,7 @@ function RoundStat({ label, value, colour }: { label: string; value: string; col
 }
 
 interface MatchCardProps {
+  players: PlayerMap
   match: PicksMatch
   state: MatchState
   tip: 'player1' | 'player2' | undefined
@@ -406,7 +411,7 @@ interface MatchCardProps {
   room?: RoomCount
 }
 
-function MatchCard({ match, state, tip, pointsPerCorrect, onPick, pendingSide, now, room }: MatchCardProps) {
+function MatchCard({ players, match, state, tip, pointsPerCorrect, onPick, pendingSide, now, room }: MatchCardProps) {
   const resulted = !!match.winner
   const locked = new Date(match.scheduled_start) <= now
   const interactive = !locked && !resulted && state !== 'awaiting'
@@ -436,8 +441,8 @@ function MatchCard({ match, state, tip, pointsPerCorrect, onPick, pendingSide, n
       {/* Stacked on phones so each name gets a full-width row to hit; side by
           side from sm up, where there's room for both. */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-        <PlayerButton side="player1" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
-        <PlayerButton side="player2" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
+        <PlayerButton face={players[playerKey(match.player1_name)]} side="player1" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
+        <PlayerButton face={players[playerKey(match.player2_name)]} side="player2" match={match} tip={tip} pendingSide={pendingSide} interactive={interactive} resulted={resulted} onPick={onPick} />
       </div>
       {line && <div className="mt-3 text-[12px]" style={{ color: lineColor }}>{line}</div>}
       {room && <RoomSplit match={match} room={room} tip={tip} />}
@@ -511,6 +516,7 @@ function StatePill({ state, pts }: { state: MatchState; pts: number }) {
 }
 
 interface PlayerButtonProps {
+  face?: PlayerInfo
   side: 'player1' | 'player2'
   match: PicksMatch
   tip: 'player1' | 'player2' | undefined
@@ -520,7 +526,7 @@ interface PlayerButtonProps {
   onPick: (side: 'player1' | 'player2') => void
 }
 
-function PlayerButton({ side, match, tip, pendingSide, interactive, resulted, onPick }: PlayerButtonProps) {
+function PlayerButton({ face, side, match, tip, pendingSide, interactive, resulted, onPick }: PlayerButtonProps) {
   const rawName = side === 'player1' ? match.player1_name : match.player2_name
   const display = stripSeed(rawName)
   const seed = parseSeed(rawName)
@@ -558,11 +564,13 @@ function PlayerButton({ side, match, tip, pendingSide, interactive, resulted, on
   const inner = (
     <>
       {interactive && <PickRadio on={isMine} pending={pending} />}
+      <PlayerFace name={display} player={face} tint={side === 'player1' ? '#1B4DD8' : '#6C5CE7'} />
       {/* Seed runs inline after the name, so a name that wraps keeps its seed
           beside the last word rather than stranded at the far edge. */}
       <span className="min-w-0 flex-1 break-words" style={{ fontSize: 18, lineHeight: 1.2, fontWeight: nameWeight, color: nameColor }}>
         {display}
         {seed && <span className="ml-1.5 whitespace-nowrap text-[12px] font-normal text-[var(--ink-3)]">[{seed}]</span>}
+        <PlayerCountry player={face} />
       </span>
       {tick ? (
         <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: tickColor }}>

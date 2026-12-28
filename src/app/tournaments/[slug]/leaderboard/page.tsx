@@ -12,6 +12,7 @@ import {
   MoverSignals,
 } from '@/lib/copy/standings-movers'
 import { fetchTipsForMatches } from '@/lib/tips'
+import { placings, placeLabel, tiebreakGaps, NO_GAPS, type Gaps } from '@/lib/standings'
 
 interface Round {
   id: string
@@ -25,6 +26,8 @@ interface Match {
   winner: string | null
   no_points: boolean
   scheduled_start: string
+  score: string | null
+  draw: string
 }
 interface Tip {
   user_id: string
@@ -35,6 +38,7 @@ interface UserRow {
   id: string
   display_name: string
   avatar_url?: string | null
+  team_id?: string | null
 }
 
 const ROUND_LONG: Record<string, string> = {
@@ -104,7 +108,7 @@ interface Snapshot {
   ranks: Record<string, number>
 }
 
-function computeSnapshots(users: UserRow[], rounds: Round[], matches: Match[], tips: Tip[]): Snapshot[] {
+function computeSnapshots(users: UserRow[], rounds: Round[], matches: Match[], tips: Tip[], gaps: Gaps): Snapshot[] {
   const orderedRounds = [...rounds].sort((a, b) => a.sort_order - b.sort_order)
   const running: Record<string, number> = {}
   users.forEach(u => { running[u.id] = 0 })
@@ -129,14 +133,12 @@ function computeSnapshots(users: UserRow[], rounds: Round[], matches: Match[], t
       running[u.id] = (running[u.id] ?? 0) + pts
     }
 
-    // Rank by cumulative points (ties share rank but we use index+1 — close
-    // enough for v1; ties broken stably by display_name).
-    const sortedIds = [...users].sort((a, b) => {
-      const diff = (running[b.id] ?? 0) - (running[a.id] ?? 0)
-      return diff !== 0 ? diff : a.display_name.localeCompare(b.display_name)
-    }).map(u => u.id)
+    // The tiebreaker only means anything once the final has been played.
     const ranks: Record<string, number> = {}
-    sortedIds.forEach((id, i) => { ranks[id] = i + 1 })
+    for (const p of placings(
+      users.map(u => ({ id: u.id, name: u.display_name, points: running[u.id] ?? 0 })),
+      round.name === 'F' ? gaps : NO_GAPS,
+    )) ranks[p.id] = p.position
 
     snapshots.push({
       round,
@@ -411,9 +413,11 @@ export default async function LeaderboardPage({
   const orderedRounds = [...rounds].sort((a, b) => a.sort_order - b.sort_order)
   const roundIds = orderedRounds.map(r => r.id)
 
-  const [{ data: matchData }, { data: users }] = await Promise.all([
-    supabase.from('matches').select('id, round_id, winner, no_points, scheduled_start').in('round_id', roundIds),
-    supabase.from('users').select('id, display_name, avatar_url').order('display_name'),
+  const [{ data: matchData }, { data: users }, { data: teamRows }, { data: calls }] = await Promise.all([
+    supabase.from('matches').select('id, round_id, winner, no_points, scheduled_start, score, draw').in('round_id', roundIds),
+    supabase.from('users').select('id, display_name, avatar_url, team_id').order('display_name'),
+    supabase.from('teams').select('id, name').order('name'),
+    supabase.from('tiebreakers').select('user_id, mens_final_total_games').eq('tournament_id', tournament.id),
   ])
   const matches: Match[] = matchData ?? []
   const userRows: UserRow[] = users ?? []
@@ -421,11 +425,27 @@ export default async function LeaderboardPage({
 
   const tips: Tip[] = await fetchTipsForMatches(supabase, matchIds)
 
-  const snapshots = computeSnapshots(userRows, orderedRounds, matches, tips)
-  const rows = computeRows(userRows, orderedRounds, matches, tips)
+  const { gaps, actual: finalGames } = tiebreakGaps(orderedRounds, matches, calls ?? [])
+  const callOf = new Map((calls ?? []).map(c => [c.user_id, c.mens_final_total_games]))
+  const snapshots = computeSnapshots(userRows, orderedRounds, matches, tips, gaps)
+  const rows = placings(
+    computeRows(userRows, orderedRounds, matches, tips).map(r => ({ ...r, id: r.userId, name: r.display_name, points: r.total })),
+    gaps,
+  )
 
-  // Sort rows by total points (desc), stable by name
-  rows.sort((a, b) => b.total - a.total || a.display_name.localeCompare(b.display_name))
+  const teamName = new Map((teamRows ?? []).map(t => [t.id as string, t.name as string]))
+  const teamOf = new Map(userRows.map(u => [u.id, u.team_id ? teamName.get(u.team_id) ?? null : null]))
+  // Teams are compared on average points per person who has filed a pick, the
+  // same way the Company Cup compares companies.
+  const teamTable = (teamRows ?? []).map(t => {
+    const members = rows.filter(r => teamOf.get(r.userId) === t.name)
+    const active = members.filter(r => r.tipped > 0)
+    const total = active.reduce((sum, r) => sum + r.total, 0)
+    return { id: t.id as string, name: t.name as string, members, average: active.length ? total / active.length : 0 }
+  }).filter(t => t.members.length > 0).sort((a, b) => b.average - a.average || a.name.localeCompare(b.name))
+
+  // Points level but separated in the table: the tiebreaker did that, so say so.
+  const splitByTiebreak = (r: { total: number }) => finalGames !== null && rows.filter(x => x.total === r.total).length > 1
 
   // Move column derived from snapshots
   const latestSnap = snapshots[snapshots.length - 1] ?? null
@@ -437,7 +457,8 @@ export default async function LeaderboardPage({
   }
 
   const resultedMatchCount = matches.filter(m => m.winner).length
-  const myRank = rows.findIndex(r => r.userId === user.id) + 1
+  const myRow = rows.find(r => r.userId === user.id)
+  const myRank = myRow?.position ?? 0
 
   // Heat-shading max per round (by round.id)
   const maxByRound: Record<string, number> = {}
@@ -494,7 +515,7 @@ export default async function LeaderboardPage({
           </h1>
           <div className="mt-3 text-[14px]" style={{ color: '#DDE6FA' }}>
             {resultedMatchCount} matches resulted · {rows.length} tippers in
-            {myRank > 0 && <> · you&apos;re {myRank}{ordinalSuffix(myRank)} of {rows.length}</>}
+            {myRank > 0 && <> · you&apos;re {myRow?.shared ? 'equal ' : ''}{myRank}{ordinalSuffix(myRank)} of {rows.length}</>}
           </div>
         </div>
       </section>
@@ -526,7 +547,7 @@ export default async function LeaderboardPage({
                   <span className="text-right">Points</span>
                 </div>
 
-                {rows.map((row, i) => {
+                {rows.map(row => {
                   const isMe = row.userId === user.id
                   const accuracy = row.judged > 0 ? Math.round((row.correct / row.judged) * 100) : 0
                   return (
@@ -536,12 +557,13 @@ export default async function LeaderboardPage({
                       style={{ gridTemplateColumns: tableGridCols(orderedRounds.length), background: isMe ? 'var(--you-bg)' : 'transparent' }}
                     >
                       <span className="text-center font-serif text-[16px] font-semibold tabular-nums" style={{ color: isMe ? 'var(--brick)' : 'var(--ink-3)' }}>
-                        {i + 1}
+                        {placeLabel(row)}
                       </span>
                       <Avatar name={row.display_name} avatarUrl={row.avatar_url} color={avatarColor(row.userId)} size={26} />
                       <Link href={`/tournaments/${slug}/tipper/${row.userId}`} className="flex min-w-0 items-center gap-2 hover:underline">
                         <span className="truncate text-[14px]" style={{ fontWeight: isMe ? 700 : 500, color: 'var(--ink)' }}>
                           {row.display_name}{isMe && <span className="font-medium text-[var(--ink-3)]"> · you</span>}
+                          <RowNote team={teamOf.get(row.userId)} call={splitByTiebreak(row) ? callOf.get(row.userId) ?? null : undefined} />
                         </span>
                         <MoveIndicator move={row.move} />
                       </Link>
@@ -568,9 +590,9 @@ export default async function LeaderboardPage({
 
             {/* Mobile card list */}
             <div className="flex flex-col gap-3 lg:hidden">
-              {rows.map((row, i) => {
+              {rows.map(row => {
                 const isMe = row.userId === user.id
-                const accuracy = row.tipped > 0 ? Math.round((row.correct / row.tipped) * 100) : 0
+                const accuracy = row.judged > 0 ? Math.round((row.correct / row.judged) * 100) : 0
                 return (
                   <div
                     key={row.userId}
@@ -578,18 +600,19 @@ export default async function LeaderboardPage({
                     style={isMe ? { background: 'var(--you-bg)', boxShadow: 'inset 3px 0 0 var(--you-line)' } : undefined}
                   >
                     <div className="flex items-center gap-3">
-                      <span className="w-5 text-center font-serif text-[17px] font-semibold tabular-nums" style={{ color: isMe ? 'var(--brick)' : 'var(--ink-3)' }}>{i + 1}</span>
+                      <span className="w-5 text-center font-serif text-[17px] font-semibold tabular-nums" style={{ color: isMe ? 'var(--brick)' : 'var(--ink-3)' }}>{placeLabel(row)}</span>
                       <Avatar name={row.display_name} avatarUrl={row.avatar_url} color={avatarColor(row.userId)} size={30} />
                       <span className="flex min-w-0 flex-1 items-center gap-2">
                         <span className="truncate text-[15px]" style={{ fontWeight: isMe ? 700 : 500, color: 'var(--ink)' }}>
                           {row.display_name}{isMe && <span className="font-medium text-[var(--ink-3)]"> · you</span>}
+                          <RowNote team={teamOf.get(row.userId)} call={splitByTiebreak(row) ? callOf.get(row.userId) ?? null : undefined} />
                         </span>
                         <MoveIndicator move={row.move} />
                       </span>
                       <span className="font-serif text-[22px] font-bold tabular-nums" style={{ color: isMe ? 'var(--brick)' : 'var(--ink)' }}>{row.total}</span>
                     </div>
-                    <div className="mt-3 grid grid-cols-6 gap-1.5">
-                      {orderedRounds.slice(0, 6).map(r => {
+                    <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${orderedRounds.length}, minmax(0, 1fr))` }}>
+                      {orderedRounds.map(r => {
                         const v = row.perRound[r.id] ?? 0
                         return (
                           <div key={r.id} className="rounded-[8px] py-1.5 text-center" style={{ background: heatBg(v, maxByRound[r.id] ?? 0) }}>
@@ -610,6 +633,41 @@ export default async function LeaderboardPage({
           </>
         )}
       </section>
+
+      {finalGames !== null && rows.some(splitByTiebreak) && (
+        <p className="tp-wrap mb-0 mt-3 px-5 text-[13px] text-[var(--ink-2)] md:px-8">
+          The final went {finalGames} games. People level on points are ordered by who called it closest; equally close share the place.
+        </p>
+      )}
+
+      {/* Teams */}
+      {teamTable.length > 0 && (
+        <section className="tp-wrap px-5 pt-5 md:px-8">
+          <div className="tp-card p-5 md:px-6">
+            <div className="mb-1 flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-3">
+              <h2 className="m-0 font-serif text-[20px] font-bold uppercase tracking-[0.04em]">Teams</h2>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-3)]">avg pts per tipper</span>
+            </div>
+            <ol className="m-0 list-none p-0">
+              {teamTable.map((t, i) => {
+                const mine = teamOf.get(user.id) === t.name
+                return (
+                  <li key={t.id} className="flex items-center gap-3 border-b border-[var(--rule)] py-3 last:border-0">
+                    <span className="w-5 shrink-0 text-center font-serif text-[17px] font-semibold tabular-nums text-[var(--ink-3)]">{i + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px]" style={{ fontWeight: mine ? 700 : 500 }}>
+                        {t.name}{mine && <span className="font-medium text-[var(--ink-3)]"> · yours</span>}
+                      </span>
+                      <span className="block text-[12px] leading-[1.4] text-[var(--ink-3)]">{t.members.map(m => m.display_name).join(', ')}</span>
+                    </span>
+                    <span className="font-serif text-[20px] font-bold tabular-nums">{t.average.toFixed(1)}</span>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </section>
+      )}
 
       {/* Movers */}
       {(movers.gainer || movers.faller || movers.stuck) && (
@@ -659,6 +717,13 @@ function Avatar({ name, avatarUrl, color, size }: { name: string; avatarUrl?: st
       {initials(name)}
     </span>
   )
+}
+
+/** Second line under a name: their team, and their call for the final when it settled a tie. */
+function RowNote({ team, call }: { team?: string | null; call?: number | null }) {
+  const bits = [team, call === undefined ? null : call === null ? 'no tiebreaker filed' : `called ${call} games`].filter(Boolean)
+  if (bits.length === 0) return null
+  return <span className="block truncate text-[12px] font-normal text-[var(--ink-3)]">{bits.join(' · ')}</span>
 }
 
 function MoveIndicator({ move }: { move: number }) {

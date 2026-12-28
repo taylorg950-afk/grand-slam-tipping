@@ -3,6 +3,7 @@ import { currentUserId } from '@/lib/current-user'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import MatchCard from './MatchCard'
+import { fetchPlayers, playerKey } from '@/lib/players'
 import { TabBar } from '@/components/TabBar'
 
 function roundLongName(n: string) {
@@ -53,6 +54,7 @@ export default async function RoundPage({
     .from('matches')
     .select('id, player1_name, player2_name, scheduled_start, winner, score, no_points')
     .eq('round_id', round.id)
+    .order('bracket_position')
     .order('scheduled_start')
 
   const matchIds = matches?.map(m => m.id) ?? []
@@ -68,10 +70,14 @@ export default async function RoundPage({
     (tips ?? []).map(t => [t.match_id, t])
   )
 
+  const players = await fetchPlayers(supabase, (matches ?? []).flatMap(m => [m.player1_name, m.player2_name]))
+
   const now = Date.now()
   const picked = (tips ?? []).length
   const total = matches?.length ?? 0
-  const firstUnlocked = matches?.find(m => new Date(m.scheduled_start).getTime() > now)
+  const firstUnlocked = [...(matches ?? [])]
+    .sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))
+    .find(m => new Date(m.scheduled_start).getTime() > now)
   const lockMs = firstUnlocked ? new Date(firstUnlocked.scheduled_start).getTime() - now : 0
   const fullyLocked = !firstUnlocked
   const remaining = total - picked
@@ -159,6 +165,7 @@ export default async function RoundPage({
                     key={match.id}
                     match={match}
                     tip={tipsByMatchId[match.id] ?? null}
+                    faces={{ player1: players[playerKey(match.player1_name)], player2: players[playerKey(match.player2_name)] }}
                     slug={slug}
                     roundName={roundName}
                     pointsIfCorrect={round.points_per_correct_tip}

@@ -49,14 +49,16 @@ export const CUP_MIN_TIPPERS = 3
 
 const RPC_ERRORS: Record<string, string> = {
   not_signed_in: 'You need to be signed in.',
-  already_in_company: 'You’re already in a company comp. Leave it first if you want to switch.',
+  already_in_company: 'You’re already in a company comp. Each person belongs to one company.',
   bad_code: 'That code doesn’t match an open comp. Check it with whoever sent it.',
   bad_name: 'Company names need 2 to 60 characters.',
   last_admin: 'You’re the last admin. Make someone else an admin first.',
   not_authorised: 'Only a company admin can do that.',
   not_in_company: 'That person isn’t in your company.',
-  cannot_remove_self: 'You can’t remove yourself — use “Leave this comp” instead.',
+  cannot_remove_self: 'You can’t remove yourself.',
   bad_role: 'That isn’t a valid role.',
+  bad_team: 'Team names need 2 to 40 characters.',
+  locked_to_company: 'You’ve already filed picks for another company, so this account stays with that one.',
 }
 
 /** Turns the exception names raised by the company functions into plain English. */

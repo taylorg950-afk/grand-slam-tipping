@@ -106,7 +106,7 @@ export async function saveDrawMatches(
 
   const { data: tournament } = await supabase
     .from('tournaments')
-    .select('id')
+    .select('id, start_date')
     .eq('slug', slug)
     .single()
 
@@ -119,8 +119,15 @@ export async function saveDrawMatches(
 
   const roundMap = new Map((existingRounds ?? []).map(r => [r.name, r.id]))
 
-  // Scheduled start placeholder: 1 week from now (admin adjusts via results page later)
-  const placeholder = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+  // A first guess at lock times, from the tournament's start date and how a slam
+  // usually runs. It errs early: locking too soon is a nuisance, locking late
+  // lets people pick a match they've already watched. Set the real times on
+  // each round's Results page.
+  const ROUND_DAY: Record<string, number> = { R128: 0, R64: 3, R32: 5, R16: 7, QF: 9, SF: 12, F: 14 }
+  const startOf = (round: string) => {
+    const guess = new Date(`${tournament.start_date}T10:00:00+10:00`).getTime() + (ROUND_DAY[round] ?? 0) * 86_400_000
+    return new Date(guess).toISOString()
+  }
 
   for (const parsedRound of rounds) {
     let roundId = roundMap.get(parsedRound.name)
@@ -148,7 +155,7 @@ export async function saveDrawMatches(
         round_id: roundId,
         player1_name: match.player1,
         player2_name: match.player2,
-        scheduled_start: placeholder,
+        scheduled_start: startOf(parsedRound.name),
         draw,
         winner: null,
         bracket_position: match.position,

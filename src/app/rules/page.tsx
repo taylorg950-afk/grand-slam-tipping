@@ -134,10 +134,11 @@ export default async function RulesPage() {
           <Rule heading="The tiebreaker" eyebrow="Rule V">
             <p>
               Predict the total games the men&apos;s final will go &mdash;
-              a 6&ndash;4, 6&ndash;3, 6&ndash;2 final is 27 games. Calls lock at first serve
-              of the first final, men&apos;s or women&apos;s. If the table is level
-              when the last ball is struck, closest to that number takes it; if you&apos;re
-              somehow still level, earliest filed wins.
+              a 6&ndash;4, 6&ndash;3, 6&ndash;2 final is 27 games. It opens once the two
+              finalists are known and locks at first serve. If people are level on
+              points when the last ball is struck, whoever called it closest finishes
+              ahead. If they were equally close, they share the place and split the
+              prizes it covers.
             </p>
           </Rule>
 
@@ -183,7 +184,7 @@ export default async function RulesPage() {
         </div>
 
         <p className="mx-auto mt-8 max-w-5xl text-[14px] text-[var(--ink-2)]">
-          That&apos;s the lot. <span className="font-semibold text-[var(--brick)]">Now go and file your picks.</span>
+          That&apos;s the lot. <a href="/photo-credits" className="underline">Photo credits.</a> <span className="font-semibold text-[var(--brick)]">Now go and file your picks.</span>
         </p>
       </section>
 

@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { PlayerFace, PlayerCountry } from '@/components/PlayerFace'
+import type { PlayerInfo } from '@/lib/players'
 import { submitTip } from './actions'
 
 type Tip = { predicted_winner: 'player1' | 'player2' } | null
@@ -18,12 +20,14 @@ interface Match {
 export default function MatchCard({
   match,
   tip,
+  faces,
   slug,
   roundName,
   pointsIfCorrect,
 }: {
   match: Match
   tip: Tip
+  faces: { player1?: PlayerInfo; player2?: PlayerInfo }
   slug: string
   roundName: string
   pointsIfCorrect: number
@@ -88,15 +92,12 @@ export default function MatchCard({
                     style={{ background: locked ? (won ? 'var(--olive)' : 'var(--ink-3)') : 'var(--brick)' }} />
             )}
 
-            {/* Avatar circle */}
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold text-white"
-                 style={{ background: won ? 'var(--olive)' : tint }}>
-              {name[0]}
-            </div>
+            <PlayerFace name={name} player={faces[key]} tint={won ? 'var(--olive)' : tint} />
 
             <div className="min-w-0 flex-1">
               <div className="line-clamp-2 break-words text-[17px] leading-[1.15]" style={{ fontWeight: picked || won ? 700 : 500, color: won ? 'var(--olive)' : 'var(--ink)' }}>
                 {name}
+                <PlayerCountry player={faces[key]} />
               </div>
               <div className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
                 {picked && !locked && <span className="font-semibold text-[var(--brick)]">your call</span>}

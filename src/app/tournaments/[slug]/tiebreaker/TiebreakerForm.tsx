@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition, useEffect } from 'react'
 import { saveTiebreaker } from './actions'
 import { AEST_TZ, AEST_LABEL, aestDayKey } from '@/lib/time'
-import { finalLabel } from '@/lib/tiebreaker-lock'
+import type { TiebreakerState } from '@/lib/tiebreaker-lock'
 
 interface Averages {
   mensAvg: number
@@ -16,17 +16,19 @@ interface Props {
   slug: string
   existing: { mens: number | null; updatedAt: string | null }
   averages: Averages | null
-  locked: boolean
-  /** First serve of the earliest final on the books; null until one is entered. */
+  state: TiebreakerState
+  /** First serve of the men's final; null until the finalists are known. */
   lockAt: string | null
-  lockDraw: 'mens' | 'womens' | null
+  finalists: [string, string] | null
 }
 
 const DEFAULT_MENS = 34
 const MENS_MIN = 18
 const MENS_MAX = 80
 
-export default function TiebreakerForm({ tournamentId, slug, existing, averages, locked, lockAt, lockDraw }: Props) {
+export default function TiebreakerForm({ tournamentId, slug, existing, averages, state: status, lockAt, finalists }: Props) {
+  const waiting = status === 'waiting'
+  const locked = status !== 'open'
   const [mens, setMens] = useState<number>(existing.mens ?? averages?.mensAvg ?? DEFAULT_MENS)
   const [savedAt, setSavedAt] = useState<string | null>(existing.updatedAt)
   const [state, action] = useActionState(saveTiebreaker, null)
@@ -48,22 +50,31 @@ export default function TiebreakerForm({ tournamentId, slug, existing, averages,
 
   // Locked before anything was filed: the numbers on screen are defaults, not
   // a prediction, so don't report them back as "your call".
-  const missedIt = locked && !savedAt
+  const missedIt = status === 'locked' && !savedAt
 
   const filedLabel = savedAt
     ? `Filed at ${new Date(savedAt).toLocaleTimeString('en-AU', { timeZone: AEST_TZ, hour: 'numeric', minute: '2-digit', hour12: false })} ${AEST_LABEL} ${dayLabel(savedAt)}.`
     : 'Not filed yet.'
 
-  const lockNote = locked
-    ? `The ${finalLabel(lockDraw)} has started — predictions are locked.`
-    : lockAt
-      ? `Locks at the ${finalLabel(lockDraw)}, ${fmtLock(lockAt)}.`
-      : "Locks when the first final starts, men's or women's."
+  const lockNote = waiting
+    ? 'Opens once both finalists are known.'
+    : status === 'locked'
+      ? 'The final has started — predictions are locked.'
+      : lockAt ? `Locks at first serve, ${fmtLock(lockAt)}.` : ''
 
   return (
     <>
       {/* Scrubbers */}
       <section className="relative z-10 mx-auto w-full max-w-[560px] px-4 pt-6 md:px-8 md:pt-7">
+        {waiting && (
+          <div role="status" className="mb-4 rounded-[14px] px-5 py-4 text-[14px] leading-[1.5] text-[var(--ink-2)]" style={{ background: 'var(--paper-3)', border: '1px solid var(--rule)' }}>
+            <b className="font-semibold text-[var(--ink)]">Not open yet.</b>{' '}Come back when the semi-finals are done and we know who&apos;s playing.
+          </div>
+        )}
+        {finalists && (
+          <div className="mb-4 text-center font-serif text-[20px] font-bold">{finalists[0]} <span className="font-normal text-[var(--ink-3)]">v</span> {finalists[1]}</div>
+        )}
+        <div className={waiting ? 'pointer-events-none select-none opacity-40 grayscale' : undefined} aria-disabled={waiting || undefined}>
         <Scrubber
           label="Men's final · total games"
           sublabel="Breaks a dead heat. A 6–4, 6–3, 6–2 final = 27 games."
@@ -74,13 +85,16 @@ export default function TiebreakerForm({ tournamentId, slug, existing, averages,
           locked={locked}
           hint={averages ? `Range typically ${averages.mensMin} to ${averages.mensMax}. Last 10 finals: avg ${averages.mensAvg} games.` : 'Five-set max is roughly 60 games.'}
         />
+        </div>
       </section>
 
       {/* Your call + Save */}
       <section className="flex flex-col gap-4 border-t border-[var(--rule)] px-5 py-5 md:flex-row md:items-center md:justify-between md:gap-9 md:px-8 md:py-6">
         <div className="md:flex-1 md:pr-6">
           <div className="tp-eyebrow mb-1.5">Your call</div>
-          {missedIt ? (
+          {waiting ? (
+            <div className="font-serif text-[20px] font-semibold leading-[1.25] text-[var(--ink-3)] md:text-[26px]">Nothing to call yet.</div>
+          ) : missedIt ? (
             <div className="font-serif text-[20px] font-semibold leading-[1.25] md:text-[26px]">
               No call filed.{' '}
               <span className="text-[15px] font-normal text-[var(--ink-3)]">
@@ -104,7 +118,7 @@ export default function TiebreakerForm({ tournamentId, slug, existing, averages,
             disabled={pending || locked}
             className="tp-cta disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {locked ? 'Locked' : pending ? 'Saving…' : 'Save tiebreaker →'}
+            {waiting ? 'Not open yet' : locked ? 'Locked' : pending ? 'Saving…' : 'Save tiebreaker →'}
           </button>
           <div className="mt-2 font-serif text-[12px] text-[var(--ink-3)] md:mt-2">
             {lockNote}

@@ -3,6 +3,8 @@
 // Everything here is derived from tips and results, so it fills in as the comp
 // runs and reads as a full recap once the final is done. Nothing is stored.
 
+import { placings, NO_GAPS, type Gaps } from './standings'
+
 export interface RecapRound { id: string; name: string; sort_order: number; points_per_correct_tip: number }
 export interface RecapMatch {
   id: string
@@ -18,6 +20,8 @@ export interface RecapTip { user_id: string; match_id: string; predicted_winner:
 
 export interface Recap {
   position: number
+  /** How many people hold this place, counting them. More than one means it's shared. */
+  sharing: number
   players: number
   points: number
   correct: number
@@ -54,8 +58,9 @@ export function buildRecap(input: {
   rounds: RecapRound[]
   matches: RecapMatch[]
   tips: RecapTip[]
+  gaps?: Gaps
 }): Recap | null {
-  const { userId, users, rounds, matches, tips } = input
+  const { userId, users, rounds, matches, tips, gaps = NO_GAPS } = input
   const tipped = rounds.filter(r => r.points_per_correct_tip > 0).sort((a, b) => a.sort_order - b.sort_order)
   if (tipped.length === 0 || users.length === 0) return null
 
@@ -77,11 +82,12 @@ export function buildRecap(input: {
       if (t.predicted_winner === m.winner) totals.set(t.user_id, (totals.get(t.user_id) ?? 0) + pts(m))
     }
   }
-  // Ranked the way the standings are: points, then name to break a tie.
-  const order = [...users].sort((a, b) =>
-    (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0) || a.display_name.localeCompare(b.display_name))
-  const position = order.findIndex(u => u.id === userId) + 1
+  const place = (points: Map<string, number>, g: Gaps) =>
+    placings(users.map(u => ({ id: u.id, name: u.display_name, points: points.get(u.id) ?? 0 })), g)
+  const table = place(totals, gaps)
+  const position = table.find(p => p.id === userId)?.position ?? 0
   if (position === 0) return null
+  const sharing = table.filter(p => p.position === position).length
 
   const mine = tips.filter(t => t.user_id === userId)
   const mineByMatch = new Map(mine.map(t => [t.match_id, t.predicted_winner]))
@@ -131,9 +137,7 @@ export function buildRecap(input: {
         if (t.predicted_winner === m.winner) running.set(t.user_id, (running.get(t.user_id) ?? 0) + pts(m))
       }
     }
-    const standing = [...users].sort((a, b) =>
-      (running.get(b.id) ?? 0) - (running.get(a.id) ?? 0) || a.display_name.localeCompare(b.display_name))
-    const at = standing.findIndex(u => u.id === userId) + 1
+    const at = place(running, r.name === 'F' ? gaps : NO_GAPS).find(p => p.id === userId)?.position ?? 0
     if (at > 0) {
       if (highestPosition === null || at < highestPosition) highestPosition = at
       if (lowestPosition === null || at > lowestPosition) lowestPosition = at
@@ -207,6 +211,7 @@ export function buildRecap(input: {
 
   return {
     position,
+    sharing,
     players: users.length,
     points: totals.get(userId) ?? 0,
     correct,

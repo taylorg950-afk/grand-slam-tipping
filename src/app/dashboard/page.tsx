@@ -3,6 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { currentUserId } from '@/lib/current-user'
 import { redirect } from 'next/navigation'
 import { computeScores } from '@/lib/scoring'
+import { placings, placeLabel, prizeFor, tiebreakGaps, NO_GAPS, type Gaps } from '@/lib/standings'
+import { tiebreakerStatus } from '@/lib/tiebreaker-lock'
 import RankChart, { RankSeriesData } from '@/components/charts/RankChart'
 import LockCountdown from '@/components/LockCountdown'
 import { prizes, money, PLACE_LABELS } from '@/lib/prize'
@@ -34,6 +36,8 @@ interface Match {
   scheduled_start: string
   player1_name: string
   player2_name: string
+  score: string | null
+  draw: string
 }
 
 interface Tip {
@@ -185,6 +189,7 @@ function buildRankData(
   rounds: Round[],
   matches: Match[],
   tips: Tip[],
+  gaps: Gaps,
 ): { rows: RankSeriesData[]; pointsByRound: Record<string, Record<string, number>> } {
   const names = users.map(u => u.display_name)
   const rows: RankSeriesData[] = []
@@ -205,13 +210,12 @@ function buildRankData(
       running[user.display_name] += correct.length * round.points_per_correct_tip
     }
 
-    // Ranked the same way the standings are — points, then name to break a tie
-    // — so a position on this chart is the position shown everywhere else.
-    // Sharing tied positions instead reads as a contradiction next to the
-    // leaderboard, and stacks tied tippers' lines exactly on top of each other.
-    const ordered = [...names].sort((a, b) => running[b] - running[a] || a.localeCompare(b))
+    // Same order as the standings, but level people get neighbouring spots
+    // here rather than one shared one, or their lines would sit exactly on top
+    // of each other.
     const rank: Record<string, number> = {}
-    ordered.forEach((n, i) => { rank[n] = i + 1 })
+    placings(users.map(u => ({ id: u.id, name: u.display_name, points: running[u.display_name] })),
+      round.name === 'F' ? gaps : NO_GAPS).forEach((p, i) => { rank[p.name] = i + 1 })
 
     const row: RankSeriesData = { round: round.name }
     names.forEach(n => { row[n] = rank[n] })
@@ -304,13 +308,14 @@ export default async function DashboardPage({
   // Matches come back nested inside their round, which saves a round trip, and
   // the tips are filtered through the relation so they need only the
   // tournament id — meaning both of these go at once instead of in sequence.
-  const [{ data: roundData }, tips] = await Promise.all([
+  const [{ data: roundData }, tips, { data: calls }] = await Promise.all([
     supabase
       .from('rounds')
-      .select('id, name, points_per_correct_tip, sort_order, matches(id, round_id, winner, no_points, scheduled_start, player1_name, player2_name)')
+      .select('id, name, points_per_correct_tip, sort_order, matches(id, round_id, winner, no_points, scheduled_start, player1_name, player2_name, score, draw)')
       .eq('tournament_id', tournament.id)
       .order('sort_order'),
     fetchTipsForTournament(supabase, tournament.id),
+    supabase.from('tiebreakers').select('user_id, mens_final_total_games').eq('tournament_id', tournament.id),
   ])
 
   type RoundWithMatches = Round & { matches: Match[] }
@@ -327,10 +332,11 @@ export default async function DashboardPage({
   const avatarMap: Record<string, string | null> = Object.fromEntries(
     (userRows ?? []).map((u: { id: string; avatar_url?: string | null }) => [u.id, u.avatar_url ?? null])
   )
-  const scores = computeScores(users, matches, rounds, tips)
+  const { gaps } = tiebreakGaps(rounds, matches, calls ?? [])
+  const scores = computeScores(users, matches, rounds, tips, gaps)
   const myIndex = scores.findIndex(s => s.id === user.id)
   const myScore = myIndex !== -1 ? scores[myIndex] : null
-  const myRank = myIndex !== -1 ? myIndex + 1 : null
+  const myRank = myScore?.position ?? null
 
   // A round worth 0 points is in the draw for the bracket but isn't tipped, so
   // it must not become "the current round" or contribute to tips-in — the
@@ -338,14 +344,14 @@ export default async function DashboardPage({
   const tippedRounds = rounds.filter(r => r.points_per_correct_tip > 0)
   const orderedRounds = [...tippedRounds].sort((a, b) => a.sort_order - b.sort_order)
   const roundBreakdown = computeRoundBreakdown(user.id, orderedRounds, matches, tips, now)
-  const { rows: chartData, pointsByRound } = buildRankData(users, tippedRounds, matches, tips)
+  const { rows: chartData, pointsByRound } = buildRankData(users, tippedRounds, matches, tips, gaps)
 
   // Current round = first round with matches that isn't fully resulted
   const currentRound =
     orderedRounds.find(r => {
       const rm = matches.filter(m => m.round_id === r.id)
       return rm.length > 0 && rm.some(m => !m.winner)
-    }) ?? orderedRounds.find(r => matches.some(m => m.round_id === r.id)) ?? orderedRounds[0] ?? null
+    }) ?? [...orderedRounds].reverse().find(r => matches.some(m => m.round_id === r.id)) ?? orderedRounds[0] ?? null
   const currentRoundLong = currentRound ? (ROUND_LONG[currentRound.name] ?? currentRound.name) : 'Round'
 
   const currentRoundMatches = currentRound ? matches.filter(m => m.round_id === currentRound.id) : []
@@ -395,9 +401,9 @@ export default async function DashboardPage({
 
   // Tied for first
   const tiedAtTop =
-    myRank === 1 && leader && scores.filter(s => s.totalPoints === leader.totalPoints).length > 1
+    myRank === 1 && leader && leader.shared
   const tiedOthers = tiedAtTop
-    ? scores.filter(s => s.totalPoints === leader.totalPoints && s.id !== user.id).map(s => s.display_name)
+    ? scores.filter(s => s.position === 1 && s.id !== user.id).map(s => s.display_name)
     : []
 
   const headlineState: HeadlineState = {
@@ -491,9 +497,13 @@ export default async function DashboardPage({
     nMatches: currentRoundMatches.length,
     nUnpicked: numUnpickedMatches,
     nAbove: myRank ? myRank - 1 : null,
+    tournamentComplete,
     nRoundsLeft: orderedRounds.length - Math.max(0, currentRoundIdx),
   }
   const body = dashboardBody(bodyState)
+
+  const finalRoundId = rounds.find(r => r.name === 'F')?.id
+  const finalStatus = tiebreakerStatus(matches.find(m => m.round_id === finalRoundId && m.draw === 'mens'), now)
 
   // ─── Order of play ──────────────────────────────────────────────────
   const orderOfPlay = currentRoundMatches
@@ -524,7 +534,7 @@ export default async function DashboardPage({
   const stats: StatCardData[] = [
     {
       label: 'Your rank',
-      value: myRank != null ? String(myRank) : '—',
+      value: myScore ? placeLabel(myScore) : '—',
       sub: `/ ${numTippers}`,
       caption: myRank != null ? `of ${numTippers} tippers` : 'not ranked yet',
       color: 'var(--ink)',
@@ -588,7 +598,7 @@ export default async function DashboardPage({
   // an unlocked match are hidden from everyone but an admin.
   const filedCounts = fileableMatchIds.size === 0
     ? new Map<string, number>()
-    : await fetchFiledCounts(createAdminClient(), [...fileableMatchIds])
+    : await fetchFiledCounts(createAdminClient(), [...fileableMatchIds], org.id)
   const roomProgress = fileableMatchIds.size === 0
     ? null
     : users
@@ -616,12 +626,12 @@ export default async function DashboardPage({
   const oddsById = new Map(
     winOdds({ users, rounds: tippedRounds, matches, tips, now }).map(o => [o.userId, o])
   )
-  const recap = buildRecap({ userId: user.id, users, rounds: tippedRounds, matches, tips })
+  const recap = buildRecap({ userId: user.id, users, rounds: tippedRounds, matches, tips, gaps })
   // ?celebrate=1 lets an admin see the end-of-tournament overlay before the
   // tournament ends. Without it the thing is untestable until the moment it
   // matters, and it only shows twice.
   const celebratePreview = celebrate === '1' && !!profile?.is_admin
-  const myPrize = recap && recap.position <= pot.payouts.length ? pot.payouts[recap.position - 1] : null
+  const myPrize = recap && myScore ? prizeFor(myScore, recap.sharing, pot.payouts) : null
   const facts = buildFacts({ users, rounds, matches, tips, now })
   const nextLockAt = filingRound
     ? matches
@@ -643,7 +653,7 @@ export default async function DashboardPage({
           position={recap.position}
           players={recap.players}
           points={recap.points}
-          winnerName={leader.display_name}
+          winnerName={scores.filter(s => s.position === 1).map(s => s.display_name).join(' and ')}
           prize={myPrize}
           preview={celebratePreview}
         />
@@ -748,7 +758,7 @@ export default async function DashboardPage({
                 <li className="flex items-start gap-3">
                   <span aria-hidden className="mt-[7px] size-[6px] shrink-0 rounded-full bg-[var(--brick)]" />
                   <span className="text-[14px] leading-[1.5] text-[var(--ink-2)]">
-                    Your best round was the {RECAP_ROUND[recap.bestRound.name] ?? recap.bestRound.name} —
+                    Your best round was the {(RECAP_ROUND[recap.bestRound.name] ?? recap.bestRound.name).replace(/^the /, '')} —
                     {' '}{recap.bestRound.correct} from {recap.bestRound.total}, worth {recap.bestRound.points} points.
                   </span>
                 </li>
@@ -895,10 +905,10 @@ export default async function DashboardPage({
             // Everyone is here — scroll rather than making people click through
             // to the standings just to see where they sit.
             <div className="tp-scroll max-h-[336px] overflow-y-auto">
-              {scores.map((s, i) => (
+              {scores.map(s => (
                 <LeaderRow
                   key={s.id}
-                  rank={i + 1}
+                  rank={placeLabel(s)}
                   name={s.display_name}
                   href={`/tournaments/${tournament.slug}/tipper/${s.id}`}
                   initials={initials(s.display_name)}
@@ -946,11 +956,13 @@ export default async function DashboardPage({
           })}
           <Link
             href={`/tournaments/${tournament.slug}/tiebreaker`}
-            className="mt-4 block border-t border-[var(--rule)] pt-4"
+            className={`mt-4 block border-t border-[var(--rule)] pt-4 ${finalStatus.state === 'waiting' ? 'opacity-60' : ''}`}
           >
             <div className="tp-eyebrow">Tiebreaker</div>
             <div className="mt-1.5 text-[14px] text-[var(--ink-2)]">
-              Men&apos;s final games — <span className="font-semibold text-[var(--brick)]">set your call →</span>
+              Men&apos;s final games — {finalStatus.state === 'open'
+                ? <span className="font-semibold text-[var(--brick)]">set your call →</span>
+                : <span className="text-[var(--ink-3)]">{finalStatus.state === 'waiting' ? 'opens once the finalists are known' : 'locked'}</span>}
             </div>
           </Link>
         </div>
@@ -1080,7 +1092,7 @@ function StatCard({ label, value, sub, caption, color }: StatCardData) {
 function LeaderRow({
   rank, name, href, initials, avatarUrl, color, points, accuracy, chance, move, isMe,
 }: {
-  rank: number
+  rank: string
   name: string
   href: string
   initials: string

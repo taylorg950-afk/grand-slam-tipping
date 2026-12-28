@@ -52,6 +52,7 @@ export interface BodyState {
   nUnpicked: number | null
   nAbove: number | null
   nRoundsLeft: number | null
+  tournamentComplete: boolean
 }
 
 export interface BodyParagraph {
@@ -82,6 +83,16 @@ export function dashboardBody(s: BodyState): Body {
         'Nothing to call. The next draw lands here the moment it is published, and the arguing can resume.',
         'Off season, such as it is. A new draw will appear here without warning.',
       ]) }],
+    }
+  }
+
+  // All over — nothing left to play for, so nothing below applies.
+  if (s.tournamentComplete && s.rank != null) {
+    return {
+      template: 'fallback',
+      paragraphs: [{ text: s.rank === 1
+        ? `That's the lot, and you finished on top with ${s.points} points.`
+        : `That's the lot. You finished on ${s.points} points${s.gap > 0 ? `, ${s.gap} behind ${s.leaderName}` : ''}.` }],
     }
   }
 

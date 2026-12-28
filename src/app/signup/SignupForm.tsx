@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { TeamField } from '@/components/company/TeamField'
 import SlamShowcase, { usFont } from '../SlamShowcase'
 
 export type SignupMode = 'join' | 'start'
@@ -13,6 +14,7 @@ export interface LockedOrg {
   name: string
   comp_name: string
   members: number
+  teams?: string[]
 }
 
 interface Props {
@@ -30,6 +32,8 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
   const [code, setCode] = useState((lockedOrg?.code ?? initialCode).toUpperCase())
   const [company, setCompany] = useState('')
   const [compName, setCompName] = useState('')
+  const [teams, setTeams] = useState<string[]>(lockedOrg?.teams ?? [])
+  const [team, setTeam] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,6 +43,16 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
   const [verifySent, setVerifySent] = useState(false)
 
   const compPlaceholder = company.trim() ? `The ${company.trim()} Open` : 'e.g. The Acme Open'
+
+  // A full code is enough to look up which teams already exist.
+  async function changeCode(raw: string) {
+    const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+    setCode(clean)
+    setTeams([])
+    if (!CODE_RE.test(clean)) return
+    const { data } = await createClient().rpc('org_teams', { p_code: clean })
+    setTeams(((data ?? []) as { name: string }[]).map(t => t.name))
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -51,6 +65,10 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
     const metadata: Record<string, string> = {
       display_name: displayName.trim() || email.split('@')[0],
     }
+
+    const teamName = team.trim()
+    if (teamName && (teamName.length < 2 || teamName.length > 40)) return setError('Team names need 2 to 40 characters.')
+    if (teamName) metadata.team_name = teamName
 
     setLoading(true)
 
@@ -130,7 +148,7 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
-                  onClick={() => { setMode(m); setError('') }}
+                  onClick={() => { setMode(m); setTeam(''); setError('') }}
                   className="min-h-[44px] rounded-[10px] text-[12px] font-semibold uppercase tracking-[0.12em] transition-colors"
                   style={mode === m
                     ? { background: 'var(--brick)', color: '#fff' }
@@ -158,7 +176,7 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
               {mode === 'join' && !lockedOrg && (
                 <Field
                   id="code" label="Join code" type="text" value={code}
-                  onChange={v => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                  onChange={changeCode}
                   placeholder="ABC123" required autoFocus mono
                 />
               )}
@@ -170,6 +188,7 @@ export default function SignupForm({ initialMode = 'join', initialCode = '', loc
               )}
               <Field id="email" label="Work email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" required autoFocus={!!lockedOrg} />
               <Field id="displayName" label="Your name" type="text" value={displayName} onChange={setDisplayName} placeholder="how you'll appear on the leaderboard" />
+              <TeamField teams={mode === 'join' ? teams : []} value={team} onChange={setTeam} />
               <Field id="password" label="Password" type="password" value={password} onChange={setPassword} required minLength={6} />
               <Field id="confirm" label="Confirm password" type="password" value={confirm} onChange={setConfirm} required minLength={6} />
 

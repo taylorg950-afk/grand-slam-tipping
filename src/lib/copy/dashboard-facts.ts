@@ -49,7 +49,7 @@ function hash01(s: string) {
 
 const ROUND_LONG: Record<string, string> = {
   R128: 'round of 128', R64: 'round of 64', R32: 'round of 32',
-  R16: 'round of 16', QF: 'quarter-finals', SF: 'semi-finals', F: 'the final',
+  R16: 'round of 16', QF: 'quarter-finals', SF: 'semi-finals', F: 'final',
 }
 
 const strip = (n: string) => n.replace(/\s*\[.*?\]/, '').trim()
@@ -223,7 +223,7 @@ export function buildFacts(input: {
     const [first, second] = standing
     const tiedTop = standing.filter(s => s.pts === first.pts)
     if (tiedTop.length > 1) {
-      facts.push({ text: `${tiedTop.length} tippers are locked together at the top on ${first.pts}.`, weight: 72 })
+      facts.push({ text: `${tiedTop.length} tippers ${lastDone?.name === 'F' ? 'finished' : 'are locked together at the top'} on ${first.pts}${lastDone?.name === 'F' ? ' at the top. The tiebreaker had to earn its keep' : ''}.`, weight: 72 })
     } else {
       const gap = first.pts - second.pts
       facts.push({

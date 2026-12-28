@@ -1,9 +1,12 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { createContext, useContext, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { TabBar } from '@/components/TabBar'
+import { PlayerFace } from '@/components/PlayerFace'
+import { countryName } from '@/lib/countries'
+import { playerKey, type PlayerMap } from '@/lib/players'
 import { submitTip } from '../round/[name]/actions'
 
 interface DbRound {
@@ -34,7 +37,11 @@ interface Tournament {
   slug: string
 }
 
+// Faces and flags, reached from the row components several levels down.
+const PlayersContext = createContext<PlayerMap>({})
+
 interface Props {
+  players: PlayerMap
   tournament: Tournament
   rounds: DbRound[]
   matches: DbMatch[]
@@ -189,9 +196,13 @@ function buildBracket(
   return { cards, halfSlots, halfH, halfW, cols, finalCard }
 }
 
-export default function BracketView({
+export default function BracketView({ players, ...props }: Props) {
+  return <PlayersContext.Provider value={players}><Bracket {...props} /></PlayersContext.Provider>
+}
+
+function Bracket({
   tournament, rounds, matches, myTips,
-}: Props) {
+}: Omit<Props, 'players'>) {
   const router = useRouter()
   const [draw, setDraw] = useState<'mens' | 'womens'>('mens')
   const [activeRoundName, setActiveRoundName] = useState<string | null>(null)
@@ -518,14 +529,14 @@ export default function BracketView({
                       return (
                         <div key={m.id} style={{ background: 'var(--paper-2)', border: '1px solid var(--rule)', borderRadius: 16, padding: '14px 16px' }}>
                           {isOpen ? (
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                               <MobilePickButton name={m.player1_name} myPick={myP1} pending={pendingPicks[m.id] === 'player1'} onPick={() => placePick(m.id, roundName, 'player1')} />
                               <MobilePickButton name={m.player2_name} myPick={myP2} pending={pendingPicks[m.id] === 'player2'} onPick={() => placePick(m.id, roundName, 'player2')} />
                             </div>
                           ) : (
                             <div className="grid grid-cols-2 gap-3">
-                              <MobileStaticSide name={m.player1_name} myPick={myP1} won={wonP1} lost={isResulted && !wonP1} resulted={isResulted} score={wonP1 ? m.score : null} />
-                              <MobileStaticSide name={m.player2_name} myPick={myP2} won={wonP2} lost={isResulted && !wonP2} resulted={isResulted} score={wonP2 ? m.score : null} />
+                              <MobileStaticSide name={m.player1_name} myPick={myP1} won={wonP1} lost={isResulted && !wonP1} resulted={isResulted} />
+                              <MobileStaticSide name={m.player2_name} myPick={myP2} won={wonP2} lost={isResulted && !wonP2} resulted={isResulted} />
                             </div>
                           )}
                           <div className="mt-2.5">{statusEl}</div>
@@ -678,10 +689,15 @@ function BracketRow({
 }) {
   const display = stripSeed(name)
   const seed = parseSeed(name)
+  const country = useContext(PlayersContext)[playerKey(name)]?.country
   const nameColor = won ? 'var(--olive)' : picked && resulted ? 'var(--down)' : picked ? 'var(--brick)' : 'var(--ink)'
   const inner = (
     <>
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
+        {country && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/flags/${country}.svg`} alt="" title={countryName(country)} width={14} height={10} className="shrink-0 self-center rounded-[2px]" />
+        )}
         <span
           className="truncate"
           style={{ fontWeight: picked || won ? 700 : 400, fontSize: big ? 14 : 13, lineHeight: 1.1, color: nameColor }}
@@ -757,6 +773,7 @@ function MobilePickButton({
   const display = stripSeed(name)
   const seed = parseSeed(name)
   const pickable = isPickableName(name)
+  const player = useContext(PlayersContext)[playerKey(name)]
   return (
     <button
       type="button"
@@ -772,7 +789,8 @@ function MobilePickButton({
         background: myPick ? '#EEF2FC' : 'var(--paper-3)',
       }}
     >
-      <span className="flex min-w-0 items-baseline gap-1.5">
+      <span className="flex min-w-0 items-center gap-2.5">
+        {pickable && <PlayerFace name={display} player={player} size={34} />}
         <span className="break-words" style={{ fontSize: 16, fontWeight: myPick ? 700 : 500, color: myPick ? 'var(--brick)' : 'var(--ink)' }}>{display || '—'}</span>
         {seed && <span className="shrink-0 text-[11px] text-[var(--ink-3)]">[{seed}]</span>}
       </span>
@@ -792,8 +810,8 @@ function MobilePickButton({
 }
 
 function MobileStaticSide({
-  name, myPick, won, lost, resulted, score,
-}: { name: string; myPick: boolean; won: boolean; lost: boolean; resulted: boolean; score?: string | null }) {
+  name, myPick, won, lost, resulted,
+}: { name: string; myPick: boolean; won: boolean; lost: boolean; resulted: boolean }) {
   const display = stripSeed(name)
   const seed = parseSeed(name)
   const missed = myPick && resulted && !won
@@ -809,9 +827,7 @@ function MobileStaticSide({
         <span className="break-words" style={{ fontSize: 16, fontWeight: won || myPick ? 700 : 500, color: nameColor }}>{display || '—'}</span>
         {seed && <span className="shrink-0 text-[11px] text-[var(--ink-3)]">[{seed}]</span>}
       </span>
-      {won && score ? (
-        <span className="shrink-0 text-[11px] tabular-nums text-[var(--ink-3)]">{score}</span>
-      ) : won ? (
+      {won ? (
         <span className="shrink-0 text-[12px] font-semibold text-[var(--olive)]">✓</span>
       ) : myPick ? (
         <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--down)]">

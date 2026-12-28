@@ -2,56 +2,48 @@ import type { createClient } from '@/lib/supabase/server'
 
 type Client = Awaited<ReturnType<typeof createClient>>
 
-export interface TiebreakerLock {
-  /** Start of the earliest final on the books, men's or women's. Null until a final is entered. */
+export type TiebreakerState = 'waiting' | 'open' | 'locked'
+
+export interface TiebreakerStatus {
+  /** waiting: finalists not known yet. open: they are, and it hasn't started. locked: under way or done. */
+  state: TiebreakerState
+  /** First serve of the men's final, once the finalists are known. */
   lockAt: string | null
-  /** Which final that is, so the copy can name it. */
-  lockDraw: 'mens' | 'womens' | null
-  locked: boolean
+  finalists: [string, string] | null
+}
+
+const known = (n: string | null) => !!n && !['', 'TBD'].includes(n.trim().toUpperCase())
+const strip = (n: string) => n.replace(/\s*\[.*?\]/, '').trim()
+
+interface FinalRow {
+  player1_name: string; player2_name: string; scheduled_start: string; winner: string | null
+}
+
+export function tiebreakerStatus(final: FinalRow | null | undefined, now: Date = new Date()): TiebreakerStatus {
+  if (!final) return { state: 'waiting', lockAt: null, finalists: null }
+  const ready = known(final.player1_name) && known(final.player2_name)
+  const finalists: [string, string] | null = ready ? [strip(final.player1_name), strip(final.player2_name)] : null
+  if (final.winner || (ready && new Date(final.scheduled_start) <= now)) {
+    return { state: 'locked', lockAt: final.scheduled_start, finalists }
+  }
+  return ready
+    ? { state: 'open', lockAt: final.scheduled_start, finalists }
+    : { state: 'waiting', lockAt: null, finalists: null }
 }
 
 /**
- * The tiebreaker locks at the first serve of whichever singles final starts
- * first. The comp tips the men's draw only, but if the women's final is
- * entered and goes on court earlier (it usually does), it locks the tiebreaker
- * too — nobody gets to watch a final before filing a number.
- *
- * The database enforces the same rule (migration 0005), so this is for the
- * page and a friendly error, not the only guard.
+ * Opens when both men's finalists are known and locks at first serve. The
+ * database enforces the same window (migration 0010), so this is for the page
+ * and a readable error, not the only guard.
  */
-export async function getTiebreakerLock(
-  supabase: Client,
-  tournamentId: string,
-  now: Date = new Date(),
-): Promise<TiebreakerLock> {
-  const { data: finalRound } = await supabase
-    .from('rounds')
-    .select('id')
-    .eq('tournament_id', tournamentId)
-    .eq('name', 'F')
-    .maybeSingle()
-  if (!finalRound) return { lockAt: null, lockDraw: null, locked: false }
-
-  const { data: finals } = await supabase
+export async function getTiebreakerStatus(supabase: Client, tournamentId: string): Promise<TiebreakerStatus> {
+  const { data } = await supabase
     .from('matches')
-    .select('scheduled_start, draw')
-    .eq('round_id', finalRound.id)
-    .not('scheduled_start', 'is', null)
-    .order('scheduled_start', { ascending: true })
+    .select('player1_name, player2_name, scheduled_start, winner, rounds!inner(tournament_id, name)')
+    .eq('rounds.tournament_id', tournamentId)
+    .eq('rounds.name', 'F')
+    .eq('draw', 'mens')
     .limit(1)
-
-  const first = finals?.[0]
-  if (!first) return { lockAt: null, lockDraw: null, locked: false }
-
-  return {
-    lockAt: first.scheduled_start,
-    lockDraw: first.draw === 'womens' ? 'womens' : 'mens',
-    locked: new Date(first.scheduled_start) <= now,
-  }
-}
-
-export function finalLabel(draw: 'mens' | 'womens' | null): string {
-  if (draw === 'womens') return "women's final"
-  if (draw === 'mens') return "men's final"
-  return 'first final'
+    .maybeSingle()
+  return tiebreakerStatus(data as FinalRow | null)
 }

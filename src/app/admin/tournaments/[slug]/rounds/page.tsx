@@ -2,6 +2,10 @@ import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import RoundPointsForm from './RoundPointsForm'
+import EmailRoundButton from './EmailRoundButton'
+import { emailConfigured } from '@/lib/email'
+import { describeRounds } from '@/lib/round-emails'
+import SyncPlayersForm from './SyncPlayersForm'
 import SyncResultsForm from '../sync-results/SyncResultsForm'
 
 /**
@@ -40,6 +44,8 @@ export default async function TournamentRoundsPage({
     .eq('tournament_id', tournament.id)
     .order('sort_order')
 
+  const roundState = await describeRounds(supabase, tournament.id)
+
   return (
     <div className="space-y-8">
       <div>
@@ -49,6 +55,7 @@ export default async function TournamentRoundsPage({
       </div>
 
       <SyncResultsForm slug={slug} defaultUrl={wikiGuess(tournament.name)} />
+      <SyncPlayersForm slug={slug} defaultUrl={wikiGuess(tournament.name)} />
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         {/* The celebration only fires once a tournament ends, and only twice
@@ -74,12 +81,15 @@ export default async function TournamentRoundsPage({
               <span className="text-sm font-medium">{round.name}</span>
               <RoundPointsForm roundId={round.id} slug={slug} initialPoints={round.points_per_correct_tip} />
             </div>
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap items-center justify-end gap-4 text-sm">
+              {roundState.get(round.id)?.open && (
+                <EmailRoundButton roundId={round.id} roundName={round.name} locksAt={roundState.get(round.id)!.firstLock!} ready={emailConfigured()} />
+              )}
               <Link href={`/admin/tournaments/${slug}/rounds/${round.name}/matches`} className="text-[var(--ink-3)] hover:text-[var(--ink)]">
                 Matches
               </Link>
               <Link href={`/admin/tournaments/${slug}/rounds/${round.name}/results`} className="text-[var(--ink-3)] hover:text-[var(--ink)]">
-                Results
+                Results and times
               </Link>
             </div>
           </div>

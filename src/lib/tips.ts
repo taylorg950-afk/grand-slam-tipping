@@ -56,6 +56,7 @@ export async function fetchTipsForMatches(
 export async function fetchFiledCounts(
   admin: SupabaseClient,
   matchIds: string[],
+  orgId: string,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>()
   if (matchIds.length === 0) return counts
@@ -63,9 +64,11 @@ export async function fetchFiledCounts(
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await admin
       .from('tips')
-      .select('user_id')          // never predicted_winner
+      .select('user_id, users!inner(org_id)')   // never predicted_winner
+      .eq('users.org_id', orgId)  // one company at a time, however many sign up
       .in('match_id', matchIds)
       .order('user_id')
+      .order('match_id')          // stable paging: user_id alone repeats
       .range(from, from + PAGE_SIZE - 1)
 
     if (error) throw error

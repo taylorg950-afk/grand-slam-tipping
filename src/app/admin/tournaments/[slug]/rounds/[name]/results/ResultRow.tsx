@@ -2,6 +2,7 @@
 
 import { useTransition, useState } from 'react'
 import { setResult, setMatchExtras } from './actions'
+import LockTimeForm from '../../LockTimeForm'
 import { AEST_TZ, AEST_LABEL } from '@/lib/time'
 
 interface Match {
@@ -112,7 +113,9 @@ export default function ResultRow({
         </label>
       </div>
       <div className="flex items-center justify-between text-xs text-[var(--ink-3)]">
-        <span>{new Date(match.scheduled_start).toLocaleString('en-AU', { timeZone: AEST_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: false })} {AEST_LABEL}</span>
+        {match.winner
+          ? <span>{new Date(match.scheduled_start).toLocaleString('en-AU', { timeZone: AEST_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: false })} {AEST_LABEL}</span>
+          : <LockTimeForm key={match.scheduled_start} target={{ matchId: match.id }} slug={slug} current={match.scheduled_start} label="Locks" />}
         {error && <span className="text-[var(--down)]">{error}</span>}
         {!error && match.winner && (
           <span className="text-[var(--olive)] font-medium">
