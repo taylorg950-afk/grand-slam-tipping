@@ -1,18 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Saira_Condensed } from "next/font/google";
+import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const archivo = Archivo({
-  subsets: ["latin"],
+// Kept in the project: fetching them from Google sometimes failed the build.
+const archivo = localFont({
+  src: [
+    { path: "./fonts/archivo-400.woff2", weight: "400" },
+    { path: "./fonts/archivo-500.woff2", weight: "500" },
+    { path: "./fonts/archivo-600.woff2", weight: "600" },
+    { path: "./fonts/archivo-700.woff2", weight: "700" },
+  ],
   variable: "--font-archivo",
-  weight: ["400", "500", "600", "700"],
 });
 
-const sairaCondensed = Saira_Condensed({
-  subsets: ["latin"],
+const sairaCondensed = localFont({
+  src: [
+    { path: "./fonts/saira-condensed-500.woff2", weight: "500" },
+    { path: "./fonts/saira-condensed-600.woff2", weight: "600" },
+    { path: "./fonts/saira-condensed-700.woff2", weight: "700" },
+  ],
   variable: "--font-saira",
-  weight: ["500", "600", "700"],
 });
 
 export const metadata: Metadata = {

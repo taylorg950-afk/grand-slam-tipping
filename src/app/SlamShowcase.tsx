@@ -1,12 +1,12 @@
 'use client'
 
-import { Anton, Playfair_Display, Libre_Baskerville, Saira_Condensed } from 'next/font/google'
+import localFont from 'next/font/local'
 
 // Per-slam display faces — each major set in the type that suits it.
-const aoFont = Anton({ subsets: ['latin'], weight: '400' })                      // Australian Open — bold, modern
-const rgFont = Playfair_Display({ subsets: ['latin'], weight: ['700', '900'] })  // Roland-Garros — elegant French serif
-const wFont = Libre_Baskerville({ subsets: ['latin'], weight: ['700'] })         // Wimbledon — traditional English serif
-export const usFont = Saira_Condensed({ subsets: ['latin'], weight: ['600', '700'] }) // US Open — condensed grotesque
+const aoFont = localFont({ src: [{ path: './fonts/anton-400.woff2', weight: '400' }] })                      // Australian Open — bold, modern
+const rgFont = localFont({ src: [{ path: './fonts/playfair-display-700.woff2', weight: '700' }, { path: './fonts/playfair-display-900.woff2', weight: '900' }] })  // Roland-Garros — elegant French serif
+const wFont = localFont({ src: [{ path: './fonts/libre-baskerville-700.woff2', weight: '700' }] })         // Wimbledon — traditional English serif
+export const usFont = localFont({ src: [{ path: './fonts/saira-condensed-600.woff2', weight: '600' }, { path: './fonts/saira-condensed-700.woff2', weight: '700' }] }) // US Open — condensed grotesque
 
 interface Slam {
   key: string
