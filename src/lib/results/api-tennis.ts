@@ -130,5 +130,5 @@ export function sameName(feed: string, ours: string): boolean {
   const left = mine.filter(w => !words.includes(w))
   if (words.length === 0 || left.length === mine.length) return false
   if (!short.every(t => left.some(w => w.startsWith(t)))) return false
-  return words.every(w => mine.includes(w)) || (short.length > 0 && left.every(w => short.some(t => w.startsWith(t))))
+  return words.every(w => mine.includes(w)) || (words.includes(mine[mine.length - 1]) && short.length > 0 && left.every(w => short.some(t => w.startsWith(t))))
 }
