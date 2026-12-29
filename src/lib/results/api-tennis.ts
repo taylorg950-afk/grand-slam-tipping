@@ -114,21 +114,21 @@ export function scoreline(m: FeedMatch, from: 'first' | 'second'): string {
 
 const tokens = (name: string) => name
   .replace(/\s*\[.*?\]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean)
+  .toLowerCase().replace(/[đłøæß]/g, c => ({ đ: 'dj', ł: 'l', ø: 'o', æ: 'ae', ß: 'ss' })[c]!).match(/[a-z]+\.?/g) ?? []
 
 /**
  * Whether the feed's "A. Davidovich Fokina" is our "Alejandro Davidovich
- * Fokina [22]". Every full word must be in our name, and any initial must
- * start one of the words left over.
+ * Fokina [22]". Every full word must be in our name, and anything shortened
+ * ("A.", or "Dar." where two players share an initial) must start one of the
+ * words left over. The feed can also carry a surname we leave out: its
+ * "D. Merida Aguilar" is our "Daniel Mérida".
  */
 export function sameName(feed: string, ours: string): boolean {
-  const f = tokens(feed); const left = tokens(ours)
-  const words = f.filter(t => t.length > 1)
-  if (words.length === 0) return false
-  for (const w of words) {
-    const i = left.indexOf(w)
-    if (i === -1) return false
-    left.splice(i, 1)
-  }
-  return f.filter(t => t.length === 1).every(t => left.some(w => w.startsWith(t)))
+  const f = tokens(feed); const mine = tokens(ours).map(t => t.replace('.', ''))
+  const short = f.filter(t => t.length === 1 || t.endsWith('.')).map(t => t.replace('.', ''))
+  const words = f.filter(t => t.length > 1 && !t.endsWith('.'))
+  const left = mine.filter(w => !words.includes(w))
+  if (words.length === 0 || left.length === mine.length) return false
+  if (!short.every(t => left.some(w => w.startsWith(t)))) return false
+  return words.every(w => mine.includes(w)) || (short.length > 0 && left.every(w => short.some(t => w.startsWith(t))))
 }
