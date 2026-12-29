@@ -214,7 +214,7 @@ export async function compareFeed(admin: SupabaseClient, tournamentId: string): 
     let key = t.feed_key as string | null
     out.feed = t.feed_name ?? undefined
     if (!key) {
-      const plain = (n: string) => n.replace(/\b\d{4}\b/g, '').trim().toLowerCase()
+      const plain = (n: string) => n.replace(/\b\d{4}\b|\bATP\b/gi, '').trim().toLowerCase()
       const found = await findTournaments(t.name)
       const pick = found.find(f => plain(f.name) === plain(t.name)) ?? (found.length === 1 ? found[0] : undefined)
       if (!pick) throw new Error(found.length ? `Several tournaments fit: ${found.map(f => f.name).join(', ')}. Choose one above first.` : 'The feed has no tournament by that name.')

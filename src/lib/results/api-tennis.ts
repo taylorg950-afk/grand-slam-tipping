@@ -58,7 +58,7 @@ export async function findTournaments(search: string): Promise<FeedTournament[]>
     throw new Error(`The feed lists ${all.length} tournaments but none as “Atp Singles”. It has: ${types.slice(0, 12).join(', ') || 'nothing'}.`)
   }
   return all
-    .filter(t => t.type.toLowerCase() === 'atp singles' && words.every(w => t.name.toLowerCase().includes(w)))
+    .filter(t => t.type.toLowerCase() === 'atp singles' && words.every(w => t.name.toLowerCase().split(/[^a-z0-9]+/).some(n => n.startsWith(w))))
     .slice(0, 20)
 }
 
