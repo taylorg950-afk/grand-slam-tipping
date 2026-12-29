@@ -20,23 +20,30 @@ export interface FeedMatch {
 
 export interface FeedTournament { key: string; name: string; type: string }
 
-export const feedConfigured = () => !!process.env.API_TENNIS_KEY
+export const feedConfigured = () => !!process.env.API_TENNIS_KEY?.trim()
+
+/** What the feed said went wrong, with the key taken out in case it repeats it. */
+function refusal(data: { error?: unknown; result?: unknown } | null): string {
+  const first = (Array.isArray(data?.result) ? data.result[0] : null) as { msg?: unknown; param?: unknown } | null
+  const said = [first?.msg, first?.param ? `(${first.param})` : ''].filter(Boolean).join(' ')
+    .replaceAll(process.env.API_TENNIS_KEY!, '[key]').replaceAll(process.env.API_TENNIS_KEY!.trim(), '[key]').slice(0, 200)
+  return `The results feed refused the request${said ? `: ${said}` : '. Check the API key and plan'}.`
+}
 
 async function call(method: string, params: Record<string, string> = {}): Promise<unknown[]> {
   const base = process.env.API_TENNIS_URL ?? 'https://api.api-tennis.com/tennis/'
   let res: Response
   try {
-    res = await fetch(`${base}?${new URLSearchParams({ method, APIkey: process.env.API_TENNIS_KEY!, ...params })}`,
+    res = await fetch(`${base}?${new URLSearchParams({ method, APIkey: process.env.API_TENNIS_KEY!.trim(), ...params })}`,
       { cache: 'no-store', signal: AbortSignal.timeout(25_000) })
   } catch {
     // Never pass the original error on: it can contain the address, key and all.
     throw new Error('The results feed did not answer.')
   }
   if (!res.ok) throw new Error(`The results feed returned an error (${res.status}).`)
-  const data = await res.json().catch(() => null) as { success?: number; result?: unknown } | null
-  if (!data || (data.success !== 1 && !Array.isArray(data.result))) {
-    throw new Error('The results feed refused the request. Check the API key and plan.')
-  }
+  const data = await res.json().catch(() => null) as { success?: number | string; error?: unknown; result?: unknown } | null
+  // An error can arrive with a list as its result, so the list alone proves nothing.
+  if (!data || data.error || Number(data.success) !== 1) throw new Error(refusal(data))
   // A day with no matches can come back without a list.
   return Array.isArray(data.result) ? data.result : []
 }
@@ -44,8 +51,13 @@ async function call(method: string, params: Record<string, string> = {}): Promis
 export async function findTournaments(search: string): Promise<FeedTournament[]> {
   const words = search.toLowerCase().replace(/\b\d{4}\b/g, '').split(/\s+/).filter(Boolean)
   const rows = await call('get_tournaments') as Record<string, unknown>[]
-  return rows
+  const all = rows
     .map(r => ({ key: String(r.tournament_key), name: String(r.tournament_name ?? ''), type: String(r.event_type_type ?? '') }))
+  const types = [...new Set(all.map(t => t.type))]
+  if (!types.some(t => t.toLowerCase() === 'atp singles')) {
+    throw new Error(`The feed lists ${all.length} tournaments but none as “Atp Singles”. It has: ${types.slice(0, 12).join(', ') || 'nothing'}.`)
+  }
+  return all
     .filter(t => t.type.toLowerCase() === 'atp singles' && words.every(w => t.name.toLowerCase().includes(w)))
     .slice(0, 20)
 }
