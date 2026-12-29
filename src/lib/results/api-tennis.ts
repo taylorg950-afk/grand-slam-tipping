@@ -1,8 +1,9 @@
 // Reads fixtures, live scores and results from API-Tennis (api-tennis.com).
 //
-// Their documentation shows "Finished", "Set 1" and an empty status, and not
-// how a retirement or walkover is labelled. So a result is only accepted on a
-// status we recognise; anything else with a winner is handed to a person.
+// Checked against all 127 men's matches of the 2026 US Open: it uses "Finished",
+// "Retired" and "Cancelled". No walkover came up, so how one is labelled is
+// still a guess. A result is only accepted on a status we recognise; anything
+// else with a winner is handed to a person.
 
 export interface FeedMatch {
   id: string
@@ -12,6 +13,8 @@ export interface FeedMatch {
   start: string | null
   status: string
   live: boolean
+  /** Never played: usually a withdrawal, with a second fixture for the replacement. */
+  cancelled: boolean
   winner: 'first' | 'second' | null
   outcome: 'none' | 'finished' | 'retired' | 'walkover' | 'unclear'
   /** Sets as [first, second, loser's tiebreak points]. */
@@ -94,7 +97,7 @@ export function normalise(r: Record<string, unknown>): FeedMatch {
   const start = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? `${date}T${time}:00.000Z` : null
   return {
     id: String(r.event_key), first: String(r.event_first_player ?? ''), second: String(r.event_second_player ?? ''),
-    start, status, live, winner, outcome, sets,
+    start, status, live, cancelled: /cancel/i.test(status), winner, outcome, sets,
   }
 }
 

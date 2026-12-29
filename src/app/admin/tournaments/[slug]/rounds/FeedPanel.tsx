@@ -80,6 +80,9 @@ export default function FeedPanel({ tournamentId, slug, name, state }: { tournam
           {test.differences.length > 0 && (
             <div><b>Differences ({test.differences.length})</b><ul className="m-0 pl-4">{test.differences.map(x => <li key={x}>{x}</li>)}</ul></div>
           )}
+          {test.spare.length > 0 && (
+            <div><b>In the feed but not matched ({test.spare.length})</b><ul className="m-0 pl-4">{test.spare.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+          )}
         </div>
       )}
       {error && <p role="alert" className="m-0 text-[var(--down)]">{error}</p>}

@@ -71,8 +71,10 @@ export async function syncFeed(admin: SupabaseClient, tournamentId: string, now 
       if (error) throw new Error(error.message)
       const ours = (data ?? []) as OurMatch[]
       if (i === 0) {
-        await nameQualifiers(admin, ours, feed, report)
-        await replaceWithdrawn(admin, ours, feed, report, now)
+        // A cancelled fixture still names the player who pulled out.
+        const on = feed.filter(f => !f.cancelled)
+        await nameQualifiers(admin, ours, on, report)
+        await replaceWithdrawn(admin, ours, on, report, now)
       }
       for (const f of feed) await apply(admin, round.name, f, ours, report, now)
     }
@@ -149,6 +151,11 @@ async function apply(admin: SupabaseClient, round: string, f: FeedMatch, ours: O
     return
   }
 
+  if (f.cancelled) {
+    report.attention.push(`${label}. Cancelled in the feed, with no replacement yet. If it was a walkover, enter it yourself.`)
+    return
+  }
+
   if (f.winner && f.outcome === 'unclear') {
     report.attention.push(`${label}. Over, but marked “${f.status || 'blank'}”. Enter this one yourself.`)
   }
@@ -203,11 +210,13 @@ export interface FeedComparison {
   /** Every way the feed labels a match, and how often. */
   labels: { label: string; count: number; example: string }[]
   differences: string[]
+  /** In the feed, but not matched to one of ours. */
+  spare: string[]
 }
 
 /** Lines the feed up against results already recorded. Reads only: nothing is saved. */
 export async function compareFeed(admin: SupabaseClient, tournamentId: string): Promise<FeedComparison> {
-  const out: FeedComparison = { ours: 0, found: 0, sameWinner: 0, sameScore: 0, labels: [], differences: [] }
+  const out: FeedComparison = { ours: 0, found: 0, sameWinner: 0, sameScore: 0, labels: [], differences: [], spare: [] }
   try {
     const { data: t } = await admin.from('tournaments').select('name, feed_key, feed_name, start_date, end_date').eq('id', tournamentId).single()
     if (!t) throw new Error('Tournament not found.')
@@ -240,7 +249,8 @@ export async function compareFeed(admin: SupabaseClient, tournamentId: string): 
       if (seen) seen.count++
       else labels.set(label, { count: 1, example: `${f.first} v ${f.second} ${scoreline(f, 'first')}`.trim() })
       const hit = pair(f, ours)
-      if (hit) byMatch.set(hit.m.id, { f, flipped: hit.flipped })
+      if (hit && !f.cancelled) byMatch.set(hit.m.id, { f, flipped: hit.flipped })
+      else out.spare.push(`${f.start?.slice(0, 10) ?? 'No date'}: ${f.first} v ${f.second} ${scoreline(f, 'first')} (${f.status || 'blank'})`)
     }
     out.labels = [...labels].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.count - a.count)
 
@@ -254,7 +264,7 @@ export async function compareFeed(admin: SupabaseClient, tournamentId: string): 
       if (winner === m.winner) out.sameWinner++
       else out.differences.push(`${label}. Winner differs: the feed says ${winner ? strip(m[`${winner}_name`]) : 'nobody'} (${f.status || 'blank'}).`)
       const theirs = f.outcome === 'walkover' ? 'w/o' : f.winner ? scoreline(f, f.winner) : ''
-      if (theirs === (m.score ?? '').replace(/\s*ret\.?$/i, '').trim()) out.sameScore++
+      if (theirs === (m.score ?? '').replace(/\s*(ret\.?|\(r\))$/i, '').trim()) out.sameScore++
       else if (winner === m.winner) out.differences.push(`${label}. Score differs: ours ${m.score || 'blank'}, feed ${theirs || 'blank'} (${f.status || 'blank'}).`)
     }
   } catch (e) {
